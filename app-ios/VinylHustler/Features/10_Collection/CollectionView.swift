@@ -211,6 +211,26 @@ final class CollezioneStore {
         return ((ora - primo[1]) / primo[1] * 100, min(30, giorni))
     }
 
+    /// V95 · «Add to Collection» dalla ricerca: una copia in Uncategorized, poi la collezione si rilegge.
+    func aggiungi(_ releaseID: Int, seller: Seller) async -> Bool {
+        do {
+            _ = try await seller.client.aggiungiAllaCollezione(seller.username, releaseID: releaseID)
+            await carica(seller)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// V95 · I tuoi dischi (già filtrati) che contengono il testo nell'artista, nel titolo o nell'etichetta.
+    func trova(_ testo: String) -> [DiscoColl] {
+        let t = testo.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return lista }
+        return lista.filter { d in
+            [d.artista, d.titolo, d.etichetta].contains { $0.localizedCaseInsensitiveContains(t) }
+        }
+    }
+
     /// Toglie la copia dalla collezione su Discogs; poi il valore si rilegge.
     func togli(_ d: DiscoColl, seller: Seller) async -> Bool {
         do {
@@ -242,6 +262,11 @@ struct CollectionView: View {
     @State private var mandaInChat: DiscoColl?
     @State private var avviso: String?
     @State private var stampaT: Date?
+    // V95 · la ricerca: i tuoi dischi sopra, il catalogo Discogs sotto (solo «Add to Collection»)
+    @State private var testo = ""
+    @State private var catalogo: [SearchResult] = []
+    @State private var cercoCatalogo = false
+    @State private var aggiungo: Set<Int> = []
     private let store = CollezioneStore.shared
     private let prezzi = PrezziCerca.shared
 
@@ -260,6 +285,9 @@ struct CollectionView: View {
                     .senzaTitolo("Collection")
                     .titoloSezione("Collection") { info = .collection }
                     .sheet(item: $info) { InfoSheet(topic: $0) }
+                    // V95: la ricerca in alto come in Inventario e Bozze
+                    .searchable(text: $testo, placement: .navigationBarDrawer(displayMode: .always), prompt: "Artista, titolo, etichetta")
+                    .task(id: testo) { await cercaNelCatalogo() }
             }
             if let a = alzato {
                 DiscoAlzato(disco: a.disco, da: a.da, valore: valore(a.disco), variazione: variazione(a.disco),
@@ -315,7 +343,9 @@ struct CollectionView: View {
                 .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 10)
             riquadri
                 .padding(.horizontal, 16).padding(.bottom, 12)
-            if let e = store.errore, store.dischi.isEmpty {
+            if cercando {
+                risultati
+            } else if let e = store.errore, store.dischi.isEmpty {
                 Text(e).font(.system(size: 14)).foregroundStyle(Theme.warn).padding(16)
                 Spacer()
             } else if !store.letta {
@@ -421,6 +451,86 @@ struct CollectionView: View {
                 .padding(.horizontal, 16).padding(.bottom, 24)
         }
         .refreshable { await Task { await store.carica(seller) }.value }
+    }
+
+    // MARK: Ricerca (V95)
+
+    private var cercando: Bool { testo.trimmingCharacters(in: .whitespaces).count >= 2 }
+
+    /// Sopra i tuoi dischi che corrispondono (tocco: sale al centro, come nella Lista), sotto il catalogo Discogs
+    /// con il solo «Add to Collection» (niente Sell a Copy, Wantlist o For Sale: quelli stanno in Cerca).
+    private var risultati: some View {
+        let miei = store.trova(testo)
+        let nellaCollezione = Set(store.dischi.map(\.releaseID))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("LA TUA COLLEZIONE · \(miei.count)").font(Theme.mono(10, .bold)).tracking(2).foregroundStyle(Theme.glow)
+                if miei.isEmpty {
+                    Text("Nessun tuo disco con questo nome.").font(.system(size: 14)).foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(miei.enumerated()), id: \.element.id) { i, d in
+                            RigaColl(disco: d, valore: valore(d), variazione: variazione(d)?.percento,
+                                     nascosta: alzato?.disco.id == d.id, prima: i == 0) { cover in alza(d, cover) }
+                                .task(id: d.releaseID) {
+                                    await prezzi.carica(d.releaseID, client: seller.client, valuta: seller.currency)
+                                }
+                        }
+                    }
+                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                Text("CATALOGO DISCOGS").font(Theme.mono(10, .bold)).tracking(2).foregroundStyle(Theme.glow)
+                    .padding(.top, 10)
+                if cercoCatalogo && catalogo.isEmpty {
+                    ProgressView().tint(Theme.accent).frame(maxWidth: .infinity).padding(.vertical, 14)
+                } else if catalogo.isEmpty {
+                    Text("Nessun disco nel catalogo.").font(.system(size: 14)).foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(catalogo.enumerated()), id: \.element.id) { i, r in
+                            RigaCatalogoColl(risultato: r, prima: i == 0, nella: nellaCollezione.contains(r.id),
+                                             lavoro: aggiungo.contains(r.id)) { Task { await aggiungi(r) } }
+                        }
+                    }
+                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                Text("Dati di Discogs. This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs.")
+                    .font(.system(size: 11)).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+            }
+            .padding(.horizontal, 16).padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// Il catalogo si cerca mezzo secondo dopo l'ultima lettera (una richiesta a Discogs per ricerca).
+    private func cercaNelCatalogo() async {
+        let t = testo.trimmingCharacters(in: .whitespaces)
+        guard t.count >= 2 else { catalogo = []; cercoCatalogo = false; return }
+        cercoCatalogo = true
+        defer { cercoCatalogo = false }
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled else { return }
+        let pagina = try? await seller.client.cercaCatalogo(["q": t])
+        guard !Task.isCancelled else { return }
+        catalogo = Array((pagina?.results ?? []).prefix(30))
+    }
+
+    private func aggiungi(_ r: SearchResult) async {
+        aggiungo.insert(r.id)
+        defer { aggiungo.remove(r.id) }
+        if await store.aggiungi(r.id, seller: seller) {
+            Suoni.fatto(); UINotificationFeedbackGenerator().notificationOccurred(.success)
+            mostra("Aggiunto alla Collection: \(r.title)")
+        } else {
+            Suoni.nego()
+            mostra("Non aggiunto: riprova")
+        }
     }
 
     // MARK: Azioni
@@ -541,6 +651,49 @@ struct RigaColl: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// V95 · Un disco del catalogo Discogs nella ricerca di Collection: solo «Add to Collection» (o «In Collection ✓»).
+struct RigaCatalogoColl: View {
+    let risultato: SearchResult
+    let prima: Bool
+    let nella: Bool
+    let lavoro: Bool
+    let aggiungi: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AsyncImage(url: URL(string: risultato.thumb ?? risultato.coverImage ?? "")) { im in im.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                .copertina(52)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(risultato.title.replacingOccurrences(of: " - ", with: " – "))
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(riga).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            if nella {
+                Text("In Collection ✓").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.money)
+                    .lineLimit(1).fixedSize()
+            } else {
+                Button { Suoni.tocco(); aggiungi() } label: {
+                    Text(lavoro ? "…" : "Add").font(.system(size: 13, weight: .bold))
+                }
+                .buttonStyle(TastoPiccoloStyle())
+                .disabled(lavoro)
+                .accessibilityLabel("Add to Collection")
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .overlay(alignment: .top) {
+            if !prima { Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 78) }
+        }
+    }
+
+    /// «1979 · Vinyl, LP · Harvest»
+    private var riga: String {
+        [risultato.year ?? "", (risultato.format ?? []).prefix(2).joined(separator: ", "), risultato.label?.first ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
