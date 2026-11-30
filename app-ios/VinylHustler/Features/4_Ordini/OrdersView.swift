@@ -22,6 +22,7 @@ struct OrdersView: View {
     @State private var orders: [Order] = []
     @State private var error: String?
     @State private var avviso: String?
+    @State private var info: InfoTopic?                  // V93: la «i» accanto a ORDINI
     @State private var loading = false
     @State private var detail: Order?
     @State private var chat: Order?
@@ -134,6 +135,8 @@ struct OrdersView: View {
             }
             .sfondoHUD()
             .senzaTitolo("Ordini")
+            .titoloSezione("Ordini") { info = .ordini }          // V93: il nome in alto con la «i»
+            .sheet(item: $info) { InfoSheet(topic: $0) }
             .refreshable { await Task { await load() }.value }   // Task a parte: il gesto non la interrompe
             .overlay { if loading && orders.isEmpty { ProgressView("Leggo gli ordini…").tint(Theme.accent) } }
             .task(id: visibile) { guard visibile else { return }; await Task { await load() }.value; await OrderWatcher.requestPermission() }
@@ -830,6 +833,7 @@ enum OrderWatcher {
                 let client = DiscogsClient()
                 if let page = try? await client.orders() { await notifyNew(page.orders) }
                 await AvvisiPrezzo.controlla(client: client)          // V79: Avviso prezzo del Carrello
+                await ProvaFeedback.controlla()                        // V93: «Nuovo feedback» (solo Alessandro e Matteo)
                 task.setTaskCompleted(success: true)
             }
             task.expirationHandler = { work.cancel() }

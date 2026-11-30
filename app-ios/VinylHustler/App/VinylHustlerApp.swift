@@ -34,7 +34,8 @@ struct VinylHustlerApp: App {
     }
 }
 
-/// Le 7 sezioni: Foto, Bozze, Inventario, Ordini, Cerca, Chat, Settings (V68: barra disegnata da noi, la barra di Apple su iPhone ne tiene 5).
+/// Le 8 sezioni: Foto, Bozze, Inventario, Ordini, Cerca, Collection, Chat, Settings (V68: barra disegnata da noi, la barra di Apple su iPhone ne tiene 5).
+/// V93: dopo l'accesso a Discogs, alla prima apertura l'accesso con Apple; finita la prova di 2 giorni, «Prova scaduta».
 struct RootView: View {
     @Environment(Seller.self) private var seller
     @Environment(\.modelContext) private var context
@@ -48,13 +49,32 @@ struct RootView: View {
     /// Le sezioni già aperte restano vive (come faceva la barra di Apple).
     @State private var viste: Set<Int> = []
     @State private var tastiera = false
+    @Environment(\.scenePhase) private var fase
+    private let prova = ProvaStore.shared
+    private let minuto = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Group {
             if !seller.isLoggedIn {
                 LoginView()
+            } else if prova.accessoApple == false {
+                AccessoAppleView()                          // V93: «Ultimo passo: accedi con Apple»
+            } else if case .scaduta(let inizio, let fine) = prova.stato {
+                ProvaScadutaView(inizio: inizio, fine: fine) // V93: finiti i 2 giorni di prova
             } else {
                 tabs
+            }
+        }
+        // V93: la prova degli artisti (il server la fa partire la prima volta); si ricontrolla tornando nell'app e ogni minuto
+        .task(id: seller.username) { if seller.isLoggedIn { await prova.controlla(discogs: seller.username) } }
+        .onChange(of: fase) { _, f in
+            if f == .active, seller.isLoggedIn { Task { await prova.controlla(discogs: seller.username) } }
+        }
+        .onReceive(minuto) { _ in
+            guard seller.isLoggedIn else { return }
+            Task {
+                await prova.ricontrolla(discogs: seller.username)
+                if prova.admin { await ProvaFeedback.controlla(); await prova.leggiAdmin() }
             }
         }
         .overlay {
@@ -83,7 +103,7 @@ struct RootView: View {
             } else {
                 tab = 0
             }
-            if !(0...6).contains(tab) { tab = 0 }
+            if !(0...7).contains(tab) { tab = 0 }
         }
         .alert(seller.lastError ?? "", isPresented: Binding(get: { seller.lastError != nil },
                                                             set: { if !$0 { seller.lastError = nil } })) {}
@@ -94,7 +114,7 @@ struct RootView: View {
         // (prima la barra stava sopra le pagine e su alcuni iPhone copriva il fondo di Foto, angoli della fotocamera compresi).
         VStack(spacing: 0) {
             ZStack {
-                ForEach(0..<7, id: \.self) { i in
+                ForEach(0..<8, id: \.self) { i in
                     if viste.contains(i) || tab == i {
                         sezione(i)
                             .opacity(tab == i ? 1 : 0)
@@ -123,26 +143,29 @@ struct RootView: View {
         case 3: OrdersView()
         case 4: CercaView()                             // V79: cercare dischi su Discogs, ascoltarli, Carrello
         case 5: ChatView()
+        case 7: CollectionView()                        // V93: la collezione Discogs (nella barra prima di Chat)
         default: ConsoleView()
         }
     }
 }
 
-/// V68 — la barra delle sezioni (V79: sette), uguale a quella di Apple (nero, riga sottile in alto, icona e nome),
+/// V68 — la barra delle sezioni (V79: sette; V93: otto, con Collection prima di Chat), uguale a quella di Apple (nero, riga sottile in alto, icona e nome),
 /// con l'entrata delle icone all'avvio (proposta 7: una dopo l'altra, ogni 150 ms).
 struct BarraSezioni: View {
     @Binding var tab: Int
     let avvio: Date?
     let badge: [Int: Int]
 
-    private static let nomi = ["Foto", "Bozze", "Inventario", "Ordini", "Cerca", "Chat", "Settings"]
-    private static let simboli = ["camera", "tray.full", "square.stack.3d.up", "shippingbox", "magnifyingglass", "bubble.left.and.text.bubble.right", "gearshape"]
+    private static let nomi = ["Foto", "Bozze", "Inventario", "Ordini", "Cerca", "Chat", "Settings", "Collection"]
+    private static let simboli = ["camera", "tray.full", "square.stack.3d.up", "shippingbox", "magnifyingglass", "bubble.left.and.text.bubble.right", "gearshape", "books.vertical"]
+    /// V93: l'ordine nella barra. Collection ha il numero 7 (così i numeri delle altre sezioni non cambiano), ma sta prima di Chat.
+    private static let ordine = [0, 1, 2, 3, 4, 7, 5, 6]
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 120, paused: avvio == nil)) { ctx in
             HStack(spacing: 0) {
-                ForEach(0..<7, id: \.self) { k in
-                    Button { Suoni.fermaStampa(); tab = k } label: { icona(k, t: avvio.map { ctx.date.timeIntervalSince($0) }) }
+                ForEach(Array(Self.ordine.enumerated()), id: \.element) { posto, k in
+                    Button { Suoni.fermaStampa(); tab = k } label: { icona(k, posto: posto, t: avvio.map { ctx.date.timeIntervalSince($0) }) }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Self.nomi[k])
                         .accessibilityAddTraits(tab == k ? .isSelected : [])
@@ -155,8 +178,8 @@ struct BarraSezioni: View {
         }
     }
 
-    private func icona(_ k: Int, t: Double?) -> some View {
-        let p = t.map { morbido(($0 - 0.15 - Double(k) * 0.15) / 0.35) } ?? 1
+    private func icona(_ k: Int, posto: Int, t: Double?) -> some View {
+        let p = t.map { morbido(($0 - 0.15 - Double(posto) * 0.15) / 0.35) } ?? 1
         let n = badge[k] ?? 0
         return VStack(spacing: 3) {
             Image(systemName: Self.simboli[k]).font(.system(size: 21, weight: .regular))
@@ -229,7 +252,7 @@ struct LoginView: View {
                                 } catch { self.error = error.localizedDescription }
                             }
                         }
-                        .buttonStyle(SignalButtonStyle(filled: !hasMacToken))
+                        .buttonStyle(TastoBordoStyle(grassetto: true))   // V93: col bordo, come nel mock-up (mai verde pieno)
 
                         Button(showManual ? "Nascondi token personale" : "Ho un token personale") {
                             withAnimation(.snappy) { showManual.toggle() }

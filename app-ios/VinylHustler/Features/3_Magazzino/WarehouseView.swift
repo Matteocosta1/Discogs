@@ -18,6 +18,7 @@ struct WarehouseView: View {
     @State private var selected: Set<Int> = []
     @State private var toDelete: [Int] = []          // bozze in attesa di conferma
     @State private var message: String?
+    @State private var info: InfoTopic?                  // V93: la «i» accanto a INVENTARIO
     @State private var chiediPosizione = false          // V79: Seleziona › Posizione
     @State private var editing: Listing?                // scheda annuncio aperta
     @State private var showStats = false
@@ -116,6 +117,8 @@ struct WarehouseView: View {
             .scrollContentBackground(.hidden)
             .sfondoHUD()
             .senzaTitolo("Inventario")
+            .titoloSezione("Inventario") { info = .inventario }       // V93: il nome in alto con la «i»
+            .sheet(item: $info) { InfoSheet(topic: $0) }
             // V82: la ricerca in alto come in Cerca (senza posizione iOS 26 la mette in basso)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Cerca nell'inventario")
             .onChange(of: search) { _, _ in cercaT = Date() }
@@ -131,24 +134,24 @@ struct WarehouseView: View {
     }
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button(selecting ? "Fine" : "Seleziona") {
-                Suoni.testa()
-                selecting.toggle()
-                selected = []
+        // V93: a sinistra c'è INVENTARIO con la «i»; «Seleziona» passa a destra, prima del grafico (icone più vicine)
+        ToolbarItem(placement: .topBarTrailing) {
+            IconeBarra {
+                Button(selecting ? "Fine" : "Seleziona") {
+                    Suoni.testa()
+                    selecting.toggle()
+                    selected = []
+                }
+                Button { Suoni.testa(); showStats = true } label: { Image(systemName: "chart.bar.xaxis") }
+                    .accessibilityLabel("Statistiche")
+                Menu {
+                    // V79: Verifica = tira giù la lista; Posizione = Seleziona › Posizione; Cancella tutte le bozze = in Bozze
+                    Link("Apri l'inventario su Discogs", destination: URL(string: "https://www.discogs.com/sell/manage")!)
+                        // V81: il click quando il menu si apre (un gesto sul menu della barra in alto non arriva mai)
+                        .onAppear { Suoni.testa() }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("Altro")
             }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { Suoni.testa(); showStats = true } label: { Image(systemName: "chart.bar.xaxis") }
-                .accessibilityLabel("Statistiche")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                // V79: Verifica = tira giù la lista; Posizione = Seleziona › Posizione; Cancella tutte le bozze = in Bozze
-                Link("Apri l'inventario su Discogs", destination: URL(string: "https://www.discogs.com/sell/manage")!)
-                    // V81: il click quando il menu si apre (un gesto sul menu della barra in alto non arriva mai)
-                    .onAppear { Suoni.testa() }
-            } label: { Image(systemName: "ellipsis.circle") }
         }
     }
 

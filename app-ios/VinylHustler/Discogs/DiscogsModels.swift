@@ -24,6 +24,68 @@ struct Pagination: Codable {
     var items: Int?                 // V79 · Cerca: quanti risultati in tutto
 }
 
+// MARK: - V93 · Collezione (GET /users/{u}/collection/...)
+
+/// Una pagina della collezione: ogni voce è una copia (instance) di una stampa, dentro una cartella.
+struct CollectionPage: Codable {
+    var pagination: Pagination
+    var releases: [CollectionItem]
+}
+
+struct CollectionItem: Codable, Hashable {
+    var id: Int                     // release id
+    var instanceId: Int
+    var folderId: Int
+    var dateAdded: String?
+    var basicInformation: CollectionBasic
+    var notes: [CollectionNote]?
+}
+
+struct CollectionBasic: Codable, Hashable {
+    var id: Int
+    var title: String
+    var year: Int?
+    var thumb: String?
+    var coverImage: String?
+    var formats: [ReleaseFormat]?
+    var labels: [NamedRef]?
+    var artists: [NamedRef]?
+    var genres: [String]?
+    var styles: [String]?
+}
+
+/// I campi personali della collezione (Media Condition, Sleeve Condition, Notes…): field_id e valore.
+struct CollectionNote: Codable, Hashable {
+    var fieldId: Int
+    var value: String?
+}
+
+struct CollectionFolder: Codable, Hashable {
+    var id: Int
+    var name: String
+    var count: Int?
+}
+
+struct CollectionFoldersResponse: Codable {
+    var folders: [CollectionFolder]
+}
+
+/// Il valore della collezione come lo calcola Discogs (stringhe già formattate, es. "€1,234.56").
+struct CollectionValue: Codable {
+    var minimum: String
+    var median: String
+    var maximum: String
+}
+
+struct CollectionField: Codable {
+    var id: Int
+    var name: String
+}
+
+struct CollectionFieldsResponse: Codable {
+    var fields: [CollectionField]
+}
+
 /// V90 · Del master (GET /masters/{id}) serve solo la stampa principale.
 struct MasterPrincipale: Codable {
     var mainRelease: Int?
@@ -89,6 +151,7 @@ struct ReleaseFormat: Codable, Hashable {
     var name: String?
     var descriptions: [String]?
     var text: String?
+    var qty: String?                // V93: quanti dischi ("2" per un doppio LP)
 }
 
 struct NamedRef: Codable, Hashable {

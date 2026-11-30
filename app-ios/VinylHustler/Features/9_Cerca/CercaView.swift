@@ -152,6 +152,7 @@ struct FiltriCerca: Equatable {
 struct CercaView: View {
     @Environment(Seller.self) private var seller
     @State private var testo = ""
+    @State private var info: InfoTopic?                  // V93: la «i» accanto a CERCA
     @State private var filtri = FiltriCerca()
     @State private var voci: [VoceCerca] = []
     @State private var totale = 0
@@ -240,6 +241,8 @@ struct CercaView: View {
             .scrollDismissesKeyboard(.immediately)
             .sfondoHUD()
             .senzaTitolo("Cerca")
+            .titoloSezione("Cerca") { info = .cerca }            // V93: il nome in alto con la «i»
+            .sheet(item: $info) { InfoSheet(topic: $0) }
             .searchable(text: $testo, placement: .navigationBarDrawer(displayMode: .always), prompt: "Artista, titolo, etichetta, barcode")
             .refreshable { await Task { await cerca(daCapo: true) }.value }
             .toolbar { strumenti }
@@ -323,23 +326,24 @@ struct CercaView: View {
     }
 
     @ToolbarContentBuilder private var strumenti: some ToolbarContent {
+        // V93: le icone in un gruppo solo, più vicine (come nel mock-up)
         ToolbarItem(placement: .topBarTrailing) {
-            Button { Suoni.camera(); scansiona = true } label: { Image(systemName: "camera") }      // V92: la macchina fotografica della barra (era nel mock-up dalla V91)
-                .accessibilityLabel("Scansiona un disco")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { Suoni.testa(); carrelloAperto = true } label: {
-                Image(systemName: "cart")
-                    .overlay(alignment: .topTrailing) {
-                        if carrello.voci.count > 0 {
-                            Text("\(carrello.voci.count)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
-                                .background(Theme.warn, in: Capsule())
-                                .offset(x: 9, y: -7)
+            IconeBarra {
+                Button { Suoni.camera(); scansiona = true } label: { Image(systemName: "camera") }      // V92: la macchina fotografica della barra (era nel mock-up dalla V91)
+                    .accessibilityLabel("Scansiona un disco")
+                Button { Suoni.testa(); carrelloAperto = true } label: {
+                    Image(systemName: "cart")
+                        .overlay(alignment: .topTrailing) {
+                            if carrello.voci.count > 0 {
+                                Text("\(carrello.voci.count)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                                    .background(Theme.warn, in: Capsule())
+                                    .offset(x: 9, y: -7)
+                            }
                         }
-                    }
+                }
+                .accessibilityLabel(carrello.voci.isEmpty ? "Carrello" : "Carrello, \(carrello.voci.count) dischi")
             }
-            .accessibilityLabel(carrello.voci.isEmpty ? "Carrello" : "Carrello, \(carrello.voci.count) dischi")
         }
     }
 
@@ -616,22 +620,15 @@ struct FinestraFiltri: View {
                     filtri = FiltriCerca()
                     filtri.formato = formato
                 } label: {
-                    Text("Ripristina").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.accent, lineWidth: 1.5))
-                        .contentShape(Rectangle())
+                    Text("Ripristina")
                 }
-                .buttonStyle(.plain)
+                // V93: tutti e due col bordo; si riempiono di verde solo mentre li tieni premuti (prima Mostra era pieno)
+                .buttonStyle(TastoBordoStyle())
                 .disabled(filtri.attivi == 0)
-                .opacity(filtri.attivi == 0 ? 0.5 : 1)
                 Button { avviaChiusura() } label: {
                     Text(conto.map { $0 == 1 ? "Mostra 1 disco" : "Mostra \($0.formatted(.number.locale(Locale(identifier: "it_IT")))) dischi" } ?? "Mostra")
-                        .font(.system(size: 15, weight: .bold)).foregroundStyle(Color.black)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TastoBordoStyle(grassetto: true))
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .overlay(alignment: .top) { Rectangle().fill(Theme.glow.opacity(0.15)).frame(height: 1) }

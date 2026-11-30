@@ -52,7 +52,7 @@ struct AvvioIcone: View {
     /// Il suono «iconaavvio» (V78) e la vibrazione, uno per icona, al passo dell'animazione.
     @MainActor static func suona() async {
         let leggera = UIImpactFeedbackGenerator(style: .light)
-        for _ in 0..<7 {                                 // V79: sette icone
+        for _ in 0..<8 {                                 // V79: sette icone; V93: otto (Collection)
             try? await Task.sleep(for: .milliseconds(150))
             Suoni.icona()
             leggera.impactOccurred()

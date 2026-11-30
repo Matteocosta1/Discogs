@@ -10,6 +10,7 @@ struct ConsoleView: View {
     @Environment(Seller.self) private var seller
     @Query private var discs: [Disc]
     @State private var apiUsed = 0
+    @State private var info: InfoTopic?                  // V93: la «i» accanto a SETTINGS
     @State private var aiSignedIn = false
     @State private var stampaDa = Date.distantPast
     @State private var stampaFinita = true
@@ -31,6 +32,7 @@ struct ConsoleView: View {
                         RigaJarvis { Text("Versione dell'app"); Spacer(); valore(AppVersione.nome) }
                         accountRows
                     } piede: { accountFooter }
+                    ProvaSettings()                     // V93: Prova (artisti) · Prove e Feedback (solo voi due)
                     // V74: come ti vedono e ti trovano nella Chat (il «Nome» qui sopra davanti all'account Discogs)
                     GruppoJarvis("Chat") {
                         RigaJarvis {
@@ -80,6 +82,8 @@ struct ConsoleView: View {
             }
             .sfondoHUD()
             .senzaTitolo("Settings")
+            .titoloSezione("Settings") { info = .settings }      // V93: il nome in alto con la «i»
+            .sheet(item: $info) { InfoSheet(topic: $0) }
             .onReceive(timer) { _ in Task { apiUsed = await seller.apiUsedLastMinute() } }
             .task { aiSignedIn = await Backend.shared.accessToken() != nil }
             .onAppear {

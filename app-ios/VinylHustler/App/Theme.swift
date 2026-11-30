@@ -149,6 +149,27 @@ struct SignalButtonStyle: ButtonStyle {
     }
 }
 
+/// V93 · Tasto col bordo verde (dentro nero) che si riempie di verde solo mentre lo tieni premuto (come nel mock-up):
+/// Ripristina e Mostra della finestra Filtri.
+struct TastoBordoStyle: ButtonStyle {
+    var grassetto = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let premuto = configuration.isPressed
+        return configuration.label
+            .font(.system(size: 15, weight: grassetto ? .bold : .semibold))
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .foregroundStyle(premuto ? Color.black : Theme.accent)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(premuto ? Theme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.accent, lineWidth: 1.5))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .opacity(isEnabled ? 1 : 0.5)
+            .animation(.easeOut(duration: 0.12), value: premuto)
+    }
+}
+
 /// Stato del disco come targhetta.
 struct StatusTag: View {
     let status: DiscStatus

@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftData
 import SwiftUI
 import QuartzCore
 import UIKit
@@ -40,7 +41,12 @@ struct SchedaCerca: View {
     @State private var copie = false                // V83: COPIE · N, la pagina di Discogs con tutte le copie in vendita
     /// V91 · l'artista o l'etichetta toccati: la loro pagina (uguale per tutti e due).
     @State private var pagina: ArtistaTrovato?
-    private let carrello = Carrello.shared
+    /// V93 · Sell a Copy: il disco nuovo da mettere in vendita (si apre la scheda annuncio, come dopo uno scatto in Foto).
+    @State private var vendi: VenditaAperta?
+    @State private var preparoVendita = false
+    @State private var venduto: Disc?
+    struct VenditaAperta: Identifiable { let id = UUID(); let disc: Disc }
+    @Environment(\.modelContext) private var context
     private let prezzi = PrezziCerca.shared
 
     private var id: Int { attuale == 0 ? voce.id : attuale }
@@ -107,11 +113,12 @@ struct SchedaCerca: View {
                     }
                     numeri
                     HStack(spacing: 8) {
-                        // V91: come gli altri tasti (dentro nero, bordo verde); nel carrello si accende come Wantlist
-                        Button { mettiNelCarrello() } label: {
-                            tastoBordo(carrello.contiene(id) ? "Nel carrello ✓" : "Aggiungi al carrello", acceso: carrello.contiene(id))
+                        // V93: «Sell a Copy» al posto di «Aggiungi al carrello» (come su Discogs): mettine in vendita una copia tua
+                        Button { Task { await sellACopy() } } label: {
+                            tastoBordo(preparoVendita ? "Calcolo il prezzo…" : "Sell a Copy", acceso: false)
                         }
                         .buttonStyle(.plain)
+                        .disabled(preparoVendita)
                         Button { Task { await wantlist() } } label: {
                             tastoBordo(inWantlist ? "In Wantlist ✓" : "Wantlist", acceso: inWantlist)
                         }
@@ -165,6 +172,10 @@ struct SchedaCerca: View {
                 CopieView(releaseID: id, quante: prezzi.prezzo(id)?.inVendita, nome: nome)
             }
             .sheet(item: $pagina) { p in ArtistaView(artista: p).environment(seller) }
+            // V93 · Sell a Copy: la scheda annuncio («Metti online» / «Salva in bozza»); chiusa senza pubblicare, il disco non resta
+            .sheet(item: $vendi, onDismiss: lasciaVendita) { v in
+                ListingEditor(target: .disc(v.disc)).environment(seller)
+            }
         }
         .preferredColorScheme(.dark)
     }
@@ -237,12 +248,30 @@ struct SchedaCerca: View {
         }
     }
 
-    private func mettiNelCarrello() {
-        if carrello.contiene(id) { carrello.togli(id); Suoni.svuota(); return }
-        let v = VoceCerca(id: id, nome: nome, miniatura: (release?.sortedImages.first?.uri150) ?? voce.miniatura?.absoluteString)
-        carrello.metti(v, prezzo: prezzi.prezzo(id), valuta: seller.currency)
+    /// V93 · Sell a Copy: un disco nuovo per questa stampa, col prezzo calcolato come dopo uno scatto (suggerimento di Discogs
+    /// per il grado, mercato e regole di Settings › Prezzi), poi la scheda annuncio. Grado di partenza VG+, si cambia nella scheda.
+    private func sellACopy() async {
         Suoni.tocco()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        preparoVendita = true
+        defer { preparoVendita = false }
+        let d = Disc(lot: "Sell a Copy", photoFiles: [], media: .vgPlus, sleeve: .vgPlus)
+        d.releaseID = id
+        d.releaseTitle = nome
+        d.method = "manuale"
+        d.candidates = [Candidate(id: id, title: nome, coverURL: copertina?.absoluteString)]
+        d.supportoRaw = Supporto.da(formato: release?.formatsText ?? voce.formato).rawValue
+        context.insert(d)
+        await seller.price(d)
+        try? context.save()
+        venduto = d
+        vendi = VenditaAperta(disc: d)
+    }
+
+    /// La scheda annuncio si è chiusa: se il disco non è andato su Discogs (né in vendita né in bozza), non resta nell'app.
+    private func lasciaVendita() {
+        guard let d = venduto else { return }
+        venduto = nil
+        if d.listingID == nil { context.delete(d); try? context.save() }
     }
 
     private func wantlist() async {

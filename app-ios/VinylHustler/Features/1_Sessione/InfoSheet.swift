@@ -26,6 +26,67 @@ struct InfoHeader: View {
     }
 }
 
+/// V93 · Il nome della sezione in alto a sinistra con la «i» subito accanto (come nel mock-up):
+/// uguale in Foto, Bozze, Inventario, Ordini, Cerca, Collection, Chat e Settings.
+struct TitoloSezione: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Text(title.uppercased())
+                .font(Theme.mono(10, .bold)).tracking(2)
+                .foregroundStyle(Theme.glow)
+                .lineLimit(1)
+                .fixedSize()
+            Button {
+                Suoni.testa()
+                action()
+            } label: {
+                SimboloInfo(colore: Theme.accent)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Come funziona \(title.capitalized)")
+        }
+    }
+}
+
+extension View {
+    /// V93 · Il nome della sezione nella barra in alto, a sinistra (sulla riga delle icone), con la «i» accanto.
+    /// Da iOS 26 senza la bolla di vetro dietro (è una scritta, non un tasto).
+    func titoloSezione(_ nome: String, info: @escaping () -> Void) -> some View {
+        modifier(TitoloNellaBarra(nome: nome, info: info))
+    }
+}
+
+private struct TitoloNellaBarra: ViewModifier {
+    let nome: String
+    let info: () -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                ToolbarItem(placement: .topBarLeading) { TitoloSezione(title: nome, action: info) }
+                    .sharedBackgroundVisibility(.hidden)
+            }
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .topBarLeading) { TitoloSezione(title: nome, action: info) }
+            }
+        }
+    }
+}
+
+/// V93 · Le icone della barra in alto più vicine tra loro (come nel mock-up): un gruppo solo, con poco spazio.
+struct IconeBarra<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        HStack(spacing: 14) { content }
+    }
+}
+
 /// V85 · La «i» delle spiegazioni (pagina Foto e fotocamera): tonda, con la «i» nel carattere dell'app (versione 1 del mock-up).
 struct SimboloInfo: View {
     var colore: Color
@@ -39,6 +100,8 @@ struct SimboloInfo: View {
 /// Le spiegazioni della Sessione.
 enum InfoTopic: String, Identifiable {
     case posizione, condizione, commenti, fotocamera
+    /// V93: una «i» per ogni sezione, accanto al suo nome in alto
+    case foto, bozze, inventario, ordini, cerca, collection, chat, settings, prova
     var id: String { rawValue }
 
     var title: String {
@@ -47,6 +110,15 @@ enum InfoTopic: String, Identifiable {
         case .condizione: "Condizione"
         case .commenti: "Commenti"
         case .fotocamera: "Fotocamera"
+        case .foto: "Foto"
+        case .bozze: "Bozze"
+        case .inventario: "Inventario"
+        case .ordini: "Ordini"
+        case .cerca: "Cerca"
+        case .collection: "Collection"
+        case .chat: "Chat"
+        case .settings: "Settings"
+        case .prova: "Prova"
         }
     }
 
@@ -159,6 +231,200 @@ enum InfoTopic: String, Identifiable {
                     "• Luce buona, niente riflessi sulla plastica.",
                     "• Avvicinati: le scritte devono essere leggibili.",
                     "• Un disco alla volta nell'inquadratura, se fai foto.",
+                ]),
+            ]
+        case .foto:
+            return [
+                ("Cos'è", [
+                    "Il primo passo: fotografi i dischi e l'app li riconosce su Discogs.",
+                ]),
+                ("Come si usa", [
+                    "1. Posizione: dove metti i dischi (scatola, scaffale, archivio).",
+                    "2. Condizione: lo stato del vinile e della copertina.",
+                    "3. Commenti: il testo per i compratori, se serve.",
+                    "4. Fotocamera: uno scatto per un disco, oppure tieni premuto per il video e passi più dischi.",
+                ]),
+                ("Funziona a blocchi", [
+                    "Posizione, Condizione e Commenti valgono per tutti i dischi che fotografi dopo, finché non li cambi.",
+                ]),
+                ("Dopo lo scatto", [
+                    "• Vendi: il disco va online, lo trovi in Inventario.",
+                    "• Bozza: lo trovi in Bozze.",
+                ]),
+                ("Più dettagli", [
+                    "Ogni voce ha la sua «i» accanto al nome, con la spiegazione completa.",
+                ]),
+            ]
+        case .bozze:
+            return [
+                ("Cos'è", [
+                    "Le bozze sono dischi già salvati su Discogs ma non ancora in vendita. I compratori non le vedono.",
+                    "Ci sono quelle salvate con «Bozza» dopo lo scatto e quelle fatte direttamente su Discogs.",
+                ]),
+                ("Su ogni bozza", [
+                    "• Titolo: apre la bozza su Discogs.",
+                    "• Tasto con le levette: la scheda annuncio (prezzo, condizione, commenti, posizione).",
+                    "• ▶: ascolti il disco.",
+                    "• Cestino: elimini la bozza.",
+                    "• Vendi: la metti online.",
+                ]),
+                ("Tutte insieme", [
+                    "• «Pubblica N» mette online tutte le bozze in un colpo.",
+                    "• Il tasto ⋯ in alto: «Cancella tutte le bozze».",
+                    "• La ricerca trova per titolo, artista o scatola.",
+                ]),
+                ("Esempio", [
+                    "Hai fotografato 30 dischi e li hai salvati come bozza.",
+                    "Con calma controlli i prezzi e sistemi quelli che non vanno dalla scheda annuncio.",
+                    "Poi tocchi «Pubblica 30»: sono tutti in vendita.",
+                ]),
+                ("Attenzione", [
+                    "Quando una bozza va online passa in Inventario: qui non la trovi più.",
+                ]),
+            ]
+        case .inventario:
+            return [
+                ("Cos'è", [
+                    "È il tuo inventario vero su Discogs, nello stesso ordine di Discogs (dal più recente).",
+                    "In alto: quanti dischi sono online, quante bozze e il totale dei prezzi in euro.",
+                ]),
+                ("Su ogni disco", [
+                    "• Titolo: apre l'annuncio su Discogs.",
+                    "• Sotto: condizione e posizione (per esempio Scatola 12).",
+                    "• Tasto con le levette: la scheda annuncio, per cambiare prezzo, condizione, commenti, posizione.",
+                    "• ▶: ascolti il disco.",
+                    "• Scorri a sinistra: lo togli dalla vendita.",
+                ]),
+                ("Tasti in alto", [
+                    "• Seleziona: scegli più dischi insieme e cambi la posizione a tutti, oppure li elimini.",
+                    "• Grafico: le statistiche delle vendite e dei prezzi.",
+                    "• ⋯: apri l'inventario su Discogs.",
+                    "• Cerca: per titolo, artista o posizione.",
+                ]),
+                ("Esempio", [
+                    "Hai spostato 10 dischi dalla Scatola 3 allo Scaffale.",
+                    "Tocca Seleziona, scegli i 10 dischi, poi Posizione › Scaffale.",
+                    "Quando uno si vende, Ordini ti dice dove prenderlo.",
+                ]),
+            ]
+        case .ordini:
+            return [
+                ("Cos'è", [
+                    "Gli ordini che ricevi su Discogs.",
+                    "L'app li controlla ogni 3 minuti mentre è aperta, e in sottofondo quando iOS lo permette: ti avvisa con «Nuovo ordine».",
+                    "In alto: gli ordini aperti e il netto del mese.",
+                ]),
+                ("La scheda", [
+                    "• Copertina, disco, compratore e prezzo.",
+                    "• Da dove prelevarlo: la posizione che hai dato in Foto (per esempio «Preleva da Scatola 12»).",
+                    "• Totale, commissione Discogs e Netto: quello che resta a te.",
+                ]),
+                ("Tre passi", [
+                    "• Preso: hai preso il disco dalla scatola.",
+                    "• Imballato: su Discogs l'ordine diventa «In preparazione».",
+                    "• Spedito: scrivi il tracking; il compratore lo riceve insieme allo stato «Shipped».",
+                ]),
+                ("Pagamento", [
+                    "Finché il compratore non ha pagato, Spedito resta bloccato: puoi sollecitarlo o annullare l'ordine.",
+                ]),
+                ("Dettaglio", [
+                    "Tocca una scheda: l'indirizzo da copiare, i messaggi dell'ordine da leggere e scrivere, e il link a Discogs.",
+                ]),
+            ]
+        case .cerca:
+            return [
+                ("Cos'è", [
+                    "Cerchi dischi in tutto Discogs, li ascolti e li compri.",
+                    "Scrivi artista, titolo, etichetta o codice a barre. Senza ricerca vedi i più cercati su Discogs.",
+                ]),
+                ("Tasti", [
+                    "• Tutti / Vinile / CD / Cassetta: il supporto.",
+                    "• Filtri: genere, stile, decennio, paese e l'ordine.",
+                    "• Fotocamera in alto: fotografi un disco e lo trovi subito.",
+                    "• Carrello: i dischi che vuoi comprare.",
+                ]),
+                ("Su ogni disco", [
+                    "• «da X €»: il prezzo più basso in vendita; accanto, quante copie ci sono.",
+                    "• Have / Want: quanti utenti Discogs ce l'hanno e quanti lo cercano.",
+                    "• ▶: ascolti. +: nel carrello.",
+                    "• Tocco: la scheda del disco, con Wantlist, Ascolta e For Sale (tutte le copie in vendita).",
+                ]),
+                ("Digging", [
+                    "Scorri i dischi trovati uno alla volta, come nella cassa di un negozio, e li ascolti mentre scorri.",
+                ]),
+                ("Comprare", [
+                    "L'acquisto si conclude su Discogs, dal venditore che hai scelto.",
+                ]),
+            ]
+        case .collection:
+            return [
+                ("Cos'è", [
+                    "La tua collezione su Discogs: i dischi che hai, non quelli in vendita.",
+                    "In alto Min, Medio e Max: quanto vale la collezione secondo Discogs.",
+                ]),
+                ("Due viste (View)", [
+                    "• Lista: tutti i dischi, dal più recente, con il valore e la variazione degli ultimi 30 giorni.",
+                    "• Pila: i dischi in piedi, uno alla volta. Scorri giù per il prossimo, su per tornare indietro.",
+                ]),
+                ("Filtri", [
+                    "Le stesse voci di Discogs: cartella, artista, formato, etichetta, anno, genere, stile, paese, condizione.",
+                    "La Pila mostra solo i dischi già filtrati.",
+                ]),
+                ("Tocca un disco", [
+                    "Sale al centro con i suoi dati e quattro tasti:",
+                    "• Ascolta.",
+                    "• For Sale: le copie in vendita su Discogs.",
+                    "• Condividi: in Chat o fuori dall'app.",
+                    "• Elimina: lo togli dalla collezione Discogs (serve un secondo tocco su «Conferma»).",
+                    "Tocca la copertina o il nero per rimetterlo a posto.",
+                ]),
+            ]
+        case .chat:
+            return [
+                ("Cos'è", [
+                    "Le chat con gli altri utenti di Vinyl Hustler. Ti trovano col tuo nome Discogs.",
+                    "Il tuo nome in chat è «Nome · account Discogs».",
+                ]),
+                ("Come si usa", [
+                    "• Cerca un utente per nome Discogs, poi Aggiungi o Scrivi.",
+                    "• Invita: mandi l'app a un amico.",
+                    "• CONTATTO: una persona dei tuoi contatti.",
+                    "• RICHIESTA: ti ha scritto qualcuno che non è tra i contatti.",
+                ]),
+                ("Nella chat", [
+                    "• Testo e foto. Il tasto +: Foto, Galleria o Disco.",
+                    "• Un disco si manda come Annuncio (apre l'annuncio vero su Discogs) o come Parere: l'altro risponde Alza, Giusto o Abbassa sul prezzo.",
+                ]),
+                ("Sicurezza", [
+                    "Nel tasto ⋯ della chat: Segnala o Blocca.",
+                ]),
+            ]
+        case .settings:
+            return [
+                ("Cos'è", [
+                    "Le regole dell'app. Sotto ogni riquadro c'è la spiegazione di quel riquadro.",
+                ]),
+                ("I riquadri", [
+                    "• Account: nome, account Discogs, valuta.",
+                    "• Chat: il tuo nome in chat.",
+                    "• API Discogs: quante richieste usa l'app in questo minuto (al massimo 60).",
+                    "• Riconoscimento: l'AI che riconosce i dischi e quanto è costata.",
+                    "• Voce: la voce di Vinyl Hustler.",
+                    "• Annunci: come si mette in vendita.",
+                    "• Prezzi: come l'app calcola il prezzo.",
+                    "• Esporta: Inventario e Ordini in Excel, Catalogo in PDF.",
+                ]),
+            ]
+        case .prova:
+            return [
+                ("Cos'è", [
+                    "Vinyl Hustler si prova gratis per 2 giorni, dalla prima volta che entri con il tuo account Discogs.",
+                ]),
+                ("Quando finisce", [
+                    "L'app si ferma su questa pagina. I tuoi annunci, le bozze e gli ordini restano su Discogs: non perdi niente.",
+                ]),
+                ("Feedback", [
+                    "Scrivi cosa ti è piaciuto, cosa no e cosa manca, poi tocca Invia: lo leggiamo noi e ci aiuta a migliorare l'app.",
                 ]),
             ]
         }

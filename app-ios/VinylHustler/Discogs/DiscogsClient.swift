@@ -317,5 +317,49 @@ final class DiscogsClient: @unchecked Sendable {
         _ = try await raw("POST", "/marketplace/orders/\(id)/messages", body: body)
     }
 
+    // MARK: - Collezione (V93)
+
+    /// Tutta la collezione (cartella 0 = All), dalla più recente aggiunta: 100 copie per pagina.
+    func collezione(_ username: String) async throws -> [CollectionItem] {
+        var tutte: [CollectionItem] = []
+        var pagina = 1
+        while true {
+            let res: CollectionPage = try await request("GET", "/users/\(username)/collection/folders/0/releases", query: [
+                "page": String(pagina), "per_page": "100", "sort": "added", "sort_order": "desc",
+            ])
+            tutte += res.releases
+            if pagina >= res.pagination.pages { return tutte }
+            pagina += 1
+        }
+    }
+
+    /// Le cartelle della collezione (All, Uncategorized e quelle create dall'utente).
+    func cartelle(_ username: String) async throws -> [CollectionFolder] {
+        let r: CollectionFoldersResponse = try await request("GET", "/users/\(username)/collection/folders")
+        return r.folders
+    }
+
+    /// Minimo, medio e massimo della collezione, calcolati da Discogs.
+    func valoreCollezione(_ username: String) async throws -> CollectionValue {
+        try await request("GET", "/users/\(username)/collection/value")
+    }
+
+    /// I campi della collezione (per sapere quale field_id è «Media Condition»).
+    func campiCollezione(_ username: String) async throws -> [CollectionField] {
+        let r: CollectionFieldsResponse = try await request("GET", "/users/\(username)/collection/fields")
+        return r.fields
+    }
+
+    /// Toglie una copia dalla collezione (solo quella: le altre copie della stessa stampa restano).
+    func togliDallaCollezione(_ username: String, cartella: Int, release: Int, istanza: Int) async throws {
+        _ = try await raw("DELETE", "/users/\(username)/collection/folders/\(cartella)/releases/\(release)/instances/\(istanza)")
+    }
+
+    /// V93 · Il paese di una stampa (la collezione non lo manda): in corsia bassa, in sottofondo.
+    func paese(_ releaseID: Int) async throws -> String? {
+        let r: Release = try await request("GET", "/releases/\(releaseID)", bassa: true)
+        return r.country
+    }
+
     // V56: tolta download(url): mandava le credenziali Discogs a qualunque indirizzo (non la usava nessuno).
 }

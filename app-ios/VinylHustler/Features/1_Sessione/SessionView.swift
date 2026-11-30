@@ -113,7 +113,9 @@ struct SessionView: View {
         let riquadro = max(minimo, (alto - sopra - sotto - 6 - 12).rounded(.down))
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: spazio) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .center) {
+                    // V93: FOTO con la «i» accanto, come il nome delle altre sezioni
+                    TitoloSezione(title: "Foto") { info = .foto }
                     Spacer()
                     // la versione installata: per confrontare a colpo d'occhio due telefoni
                     Text(AppVersione.nome).font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.muted)

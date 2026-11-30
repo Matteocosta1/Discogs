@@ -30,6 +30,7 @@ struct DraftsView: View {
     // V79: il menu ••• in alto con «Cancella tutte le bozze» (prima stava nel Magazzino, ora Inventario)
     @State private var chiediCancella = false
     @State private var avviso: String?
+    @State private var info: InfoTopic?                  // V93: la «i» accanto a BOZZE
 
     private var shownDrafts: [Listing] {
         let q = search.lowercased()
@@ -50,27 +51,7 @@ struct DraftsView: View {
         Group {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
-                    // V83: Pubblica piccolo, a destra di BOZZE · N (prima era un tasto grande in basso)
-                    HStack {
-                        Text(stampando ? "ACQUISIZIONE DATI" : "BOZZE · \(local.count + shownDrafts.count)")
-                            .font(Theme.mono(10, .bold)).tracking(2)
-                            .foregroundStyle(Theme.glow)
-                        Spacer(minLength: 8)
-                        if publishCount > 0 && !publishing {
-                            Button { askPublish = true } label: {
-                                // come il tasto Filtri di Cerca: dentro nero, bordo e scritta verdi
-                                Text("Pubblica \(publishCount)")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(Theme.accent)
-                                    .padding(.horizontal, 14)
-                                    .frame(height: 30)
-                                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.accent.opacity(0.4), lineWidth: 1))   // V85: squadrato
-                                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 4)
+                    // V93: BOZZE (senza numero) sale nella barra in alto con la «i»; «Pubblica N» va in alto accanto a ⋯
                     ForEach(Array(local.enumerated()), id: \.element.id) { coppia in
                         DiscCard(disc: coppia.element)
                             .stampa(stampaT, ritardo: ritardoStampa(coppia.offset), durata: 0.45)
@@ -103,6 +84,8 @@ struct DraftsView: View {
             }
             .sfondoHUD()
             .senzaTitolo("Bozze")
+            .titoloSezione(stampando ? "Acquisizione dati" : "Bozze") { info = .bozze }
+            .sheet(item: $info) { InfoSheet(topic: $0) }
             // V82: la ricerca in alto come in Cerca (senza posizione iOS 26 la mette in basso)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Titolo, artista, scatola…")
             .overlay { if loading && drafts.isEmpty { ProgressView("Leggo Discogs…").tint(Theme.accent) } }
@@ -139,12 +122,19 @@ struct DraftsView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Cancella tutte le bozze", systemImage: "trash", role: .destructive) { chiediCancella = true }
-                            // V81: il click quando il menu si apre (un gesto sul menu della barra in alto non arriva mai)
-                            .onAppear { Suoni.testa() }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityLabel("Altro")
+                    IconeBarra {
+                        // V93: «Pubblica N» in alto, scritta verde come «Seleziona» di Inventario (prima: tasto sotto la ricerca)
+                        if publishCount > 0 && !publishing {
+                            Button("Pubblica \(publishCount)") { askPublish = true }
+                                .foregroundStyle(Theme.accent)
+                        }
+                        Menu {
+                            Button("Cancella tutte le bozze", systemImage: "trash", role: .destructive) { chiediCancella = true }
+                                // V81: il click quando il menu si apre (un gesto sul menu della barra in alto non arriva mai)
+                                .onAppear { Suoni.testa() }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                        .accessibilityLabel("Altro")
+                    }
                 }
             }
             .confirmationDialog("Cancellare DEFINITIVAMENTE tutte le bozze su Discogs? Gli annunci In vendita restano.",

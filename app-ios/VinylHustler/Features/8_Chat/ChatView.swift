@@ -16,6 +16,7 @@ struct ChatView: View {
     @State private var trovati: [UtenteChat] = []
     @State private var aperta: UUID?
     @State private var chiediNome = false
+    @State private var info: InfoTopic?                  // V93: la «i» accanto a CHAT
     @AppStorage("chatNomeConfermato") private var nomeConfermato = false
     @Environment(\.sezioneVisibile) private var visibile
 
@@ -23,8 +24,8 @@ struct ChatView: View {
         ZStack {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(store.conversazioni.isEmpty ? "CHAT" : "CHAT · \(store.conversazioni.count)")
-                        .font(Theme.mono(10, .bold)).tracking(2).foregroundStyle(Theme.glow)
+                    // V93: CHAT (senza numero) con la «i» accanto, come il nome delle altre sezioni
+                    TitoloSezione(title: "Chat") { info = .chat }
                     Spacer()
                     ShareLink(item: "Ciao! Uso Vinyl Hustler per vendere dischi su Discogs. Scaricala e cercami nella Chat: sono \(store.mioNome.isEmpty ? seller.username : store.mioNome).") {
                         // V83: i tasti con l'iniziale maiuscola, come Filtri e Pubblica (in maiuscolo solo le etichette CHAT · N)
@@ -83,6 +84,7 @@ struct ChatView: View {
         .sheet(isPresented: $chiediNome, onDismiss: { nomeConfermato = true }) {
             NomeChat(discogs: seller.username) { store.riparti(discogs: seller.username) }
         }
+        .sheet(item: $info) { InfoSheet(topic: $0) }
     }
 
     private func apri(_ id: UUID) {
