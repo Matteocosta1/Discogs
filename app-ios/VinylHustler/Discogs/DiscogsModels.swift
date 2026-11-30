@@ -66,6 +66,20 @@ struct CollectionFolder: Codable, Hashable {
     var count: Int?
 }
 
+/// V95 · Le copie di una stampa nella collezione (per «In Collection ✓» nella scheda di Cerca).
+struct CopiaCollezione: Codable, Hashable {
+    var instanceId: Int
+    var folderId: Int
+}
+
+struct NuovaCopiaCollezione: Codable {
+    var instanceId: Int
+}
+
+struct CopieCollezioneResponse: Codable {
+    var releases: [CopiaCollezione]
+}
+
 struct CollectionFoldersResponse: Codable {
     var folders: [CollectionFolder]
 }

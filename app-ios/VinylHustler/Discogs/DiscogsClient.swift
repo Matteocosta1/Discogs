@@ -350,6 +350,18 @@ final class DiscogsClient: @unchecked Sendable {
         return r.fields
     }
 
+    /// V95 · Le copie di questa stampa nella collezione (vuoto = non c'è). Sempre chiesto a Discogs: vale anche per quelle aggiunte dal sito.
+    func copieInCollezione(_ username: String, releaseID: Int) async throws -> [CopiaCollezione] {
+        let r: CopieCollezioneResponse = try await request("GET", "/users/\(username)/collection/releases/\(releaseID)")
+        return r.releases
+    }
+
+    /// V95 · «Add to Collection»: una copia in più nella collezione, nella cartella Uncategorized (1), come fa Discogs.
+    func aggiungiAllaCollezione(_ username: String, releaseID: Int) async throws -> CopiaCollezione {
+        let r: NuovaCopiaCollezione = try await request("POST", "/users/\(username)/collection/folders/1/releases/\(releaseID)")
+        return CopiaCollezione(instanceId: r.instanceId, folderId: 1)
+    }
+
     /// Toglie una copia dalla collezione (solo quella: le altre copie della stessa stampa restano).
     func togliDallaCollezione(_ username: String, cartella: Int, release: Int, istanza: Int) async throws {
         _ = try await raw("DELETE", "/users/\(username)/collection/folders/\(cartella)/releases/\(release)/instances/\(istanza)")

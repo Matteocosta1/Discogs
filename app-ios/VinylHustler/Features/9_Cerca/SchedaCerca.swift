@@ -36,6 +36,9 @@ struct SchedaCerca: View {
     @State private var release: Release?
     @State private var versioni: [MasterVersion] = []
     @State private var inWantlist = false
+    @State private var copieColl: [CopiaCollezione] = []   // V95: le copie di questa stampa nella collezione Discogs
+    @State private var lavoroColl = false
+    @State private var chiediColl = false                  // V95: già in collezione → «Aggiungi un'altra copia» o «Togli una copia»
     @State private var lavoro = false
     @State private var ascolta: BersaglioAscolto?
     @State private var copie = false                // V83: COPIE · N, la pagina di Discogs con tutte le copie in vendita
@@ -112,8 +115,9 @@ struct SchedaCerca: View {
                         }
                     }
                     numeri
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         // V93: «Sell a Copy» al posto di «Aggiungi al carrello» (come su Discogs): mettine in vendita una copia tua
+                        // V95: tre tasti, con Collection (come «Add to Collection» su Discogs)
                         Button { Task { await sellACopy() } } label: {
                             tastoBordo(preparoVendita ? "Calcolo il prezzo…" : "Sell a Copy", acceso: false)
                         }
@@ -124,6 +128,14 @@ struct SchedaCerca: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(lavoro)
+                        Button {
+                            if copieColl.isEmpty { Task { await aggiungiColl() } } else { Suoni.testa(); chiediColl = true }
+                        } label: {
+                            tastoBordo(copieColl.count > 1 ? "In Collection · \(copieColl.count)" : (copieColl.isEmpty ? "Collection" : "In Collection ✓"),
+                                       acceso: !copieColl.isEmpty)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(lavoroColl)
                     }
                     HStack(spacing: 8) {
                         GeometryReader { g in
@@ -167,6 +179,11 @@ struct SchedaCerca: View {
                 }
             }
             .task(id: id) { await carica() }
+            .confirmationDialog(copieColl.count > 1 ? "Hai \(copieColl.count) copie di questo disco nella collezione." : "Questo disco è già nella tua collezione.",
+                                isPresented: $chiediColl, titleVisibility: .visible) {
+                Button("Aggiungi un'altra copia") { Task { await aggiungiColl() } }
+                Button("Togli una copia", role: .destructive) { Task { await togliColl() } }
+            }
             .finestraAscolto($ascolta, seller: seller)
             .sheet(isPresented: $copie) {
                 CopieView(releaseID: id, quante: prezzi.prezzo(id)?.inVendita, nome: nome)
@@ -239,6 +256,8 @@ struct SchedaCerca: View {
 
     private func carica() async {
         inWantlist = WantlistLocale.contiene(id)
+        copieColl = []
+        Task { await leggiColl() }
         async let p: Void = prezzi.carica(id, client: seller.client, valuta: seller.currency, bassa: false)
         release = await seller.scheda(id)
         await p
@@ -272,6 +291,42 @@ struct SchedaCerca: View {
         guard let d = venduto else { return }
         venduto = nil
         if d.listingID == nil { context.delete(d); try? context.save() }
+    }
+
+    /// V95 · Quante copie di questa stampa ci sono nella collezione (chiesto a Discogs).
+    private func leggiColl() async {
+        let r = id
+        guard let c = try? await seller.client.copieInCollezione(seller.username, releaseID: r), r == id else { return }
+        copieColl = c
+    }
+
+    /// V95 · «Add to Collection»: una copia in più (cartella Uncategorized, come su Discogs).
+    private func aggiungiColl() async {
+        lavoroColl = true
+        defer { lavoroColl = false }
+        do {
+            let nuova = try await seller.client.aggiungiAllaCollezione(seller.username, releaseID: id)
+            copieColl.append(nuova)                    // subito ✓, poi si riallinea con Discogs
+            await leggiColl()
+            Suoni.fatto(); UINotificationFeedbackGenerator().notificationOccurred(.success)
+        } catch {
+            Suoni.nego()
+        }
+    }
+
+    /// V95 · Toglie l'ultima copia aggiunta di questa stampa dalla collezione.
+    private func togliColl() async {
+        guard let c = copieColl.max(by: { $0.instanceId < $1.instanceId }) else { return }
+        lavoroColl = true
+        defer { lavoroColl = false }
+        do {
+            try await seller.client.togliDallaCollezione(seller.username, cartella: c.folderId, release: id, istanza: c.instanceId)
+            copieColl.removeAll { $0.instanceId == c.instanceId }
+            await leggiColl()
+            Suoni.svuota()
+        } catch {
+            Suoni.nego()
+        }
     }
 
     private func wantlist() async {
