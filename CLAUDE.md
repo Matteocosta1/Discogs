@@ -19,6 +19,7 @@ App iOS in `app-ios/` (progetto `VinylHustler.xcodeproj`) + gli script Python de
 - Lavorare sempre sul ramo su cui è già Xcode (indicato sotto): niente ramo nuovo per ogni build. A lui basta Integrate › Pull.
 - Version e Build li gestisce Claude nel progetto (lui non li tocca in Xcode), ma il numero di build non si alza da soli: prima chiedergli se carica la build e che numero vuole.
 - Ogni build va su TestFlight col suo metodo di sempre (Pull + Archive + TestFlight), mai solo col cavo da Xcode. Non proporre metodi diversi senza chiedere.
+- Dal 30 nov 2026 l'app è su App Store Connect (it.vinylhustler.app): la V92 è la build 22, la prima su TestFlight. Alessandro e Matteo aggiornano solo da TestFlight (gruppo interno «Noi», distribuzione automatica), niente più ▶ da Xcode sui loro telefoni. Gli artisti la provano dal gruppo esterno «Artisti» con il link pubblico (tetto di tester per i costi). Ogni build nuova alza il numero di build: la prossima è la 23.
 - Tenere traccia delle build (cosa contengono, quale funzionava) è compito di Claude, non suo.
 
 **Prima di dire "pronta"** — qui (claude.ai/code, Linux) Xcode non c'è, quindi:
