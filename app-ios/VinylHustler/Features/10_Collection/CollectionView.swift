@@ -323,7 +323,7 @@ struct CollectionView: View {
                 ProgressView("Leggo la collezione…").tint(Theme.accent)
                 Spacer()
             } else if store.lista.isEmpty {
-                Text(store.dischi.isEmpty ? "La collezione è vuota." : "Nessun disco con questi filtri.")
+                Text(store.dischi.isEmpty ? "La tua collezione su Discogs è vuota." : "Nessun disco con questi filtri.")
                     .font(.system(size: 14)).foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity).padding(.vertical, 30)
                 Spacer()
@@ -339,7 +339,7 @@ struct CollectionView: View {
     /// Filtri (solo nella Lista: la Pila usa i dischi già filtrati) e View (Lista ↔ Pila).
     private var tasti: some View {
         HStack(spacing: 8) {
-            if !vistaPila {
+            if !vistaPila || vuota {
                 GeometryReader { g in
                     Button {
                         let f = g.frame(in: .global)
@@ -351,6 +351,7 @@ struct CollectionView: View {
                     }
                     .buttonStyle(TastoNavStyle(attivo: store.filtri.attivi > 0))
                     .accessibilityLabel(store.filtri.attivi > 0 ? "Filtri: \(store.lista.count) di \(store.dischi.count)" : "Filtri")
+                    .disabled(vuota)                                   // V95: con la collezione vuota il tasto è spento
                 }
                 .frame(width: 44, height: 34)
             }
@@ -364,10 +365,14 @@ struct CollectionView: View {
             .buttonStyle(TastoNavStyle(attivo: false))
             .frame(width: 44, height: 34)
             .accessibilityLabel(vistaPila ? "Lista" : "Pila")
+            .disabled(vuota)
             Spacer()
         }
         .frame(height: 34)
     }
+
+    /// V95: la collezione su Discogs non ha dischi (letta senza errori): Filtri e View spenti, con la scritta.
+    private var vuota: Bool { store.letta && store.dischi.isEmpty }
 
     /// Min · Medio · Max: tre riquadri separati, i numeri tutti della stessa grandezza.
     private var riquadri: some View {
@@ -460,6 +465,8 @@ struct CollectionView: View {
 /// con un filtro attivo il fondo è verde scuro e la scritta verde soldi (come Filtri di Cerca).
 struct TastoNavStyle: ButtonStyle {
     let attivo: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         let premuto = configuration.isPressed
         return configuration.label
@@ -474,6 +481,8 @@ struct TastoNavStyle: ButtonStyle {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(attivo && !premuto ? Color.clear : Theme.accent, lineWidth: 1.5))
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .saturation(isEnabled ? 1 : 0)                             // V95: spento = grigio
+            .opacity(isEnabled ? 1 : 0.4)
             .animation(.easeOut(duration: 0.12), value: premuto)
     }
 }

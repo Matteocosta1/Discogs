@@ -135,21 +135,23 @@ struct WarehouseView: View {
 
     @ViewBuilder private var iconeInAlto: some View {
         // V93: a sinistra c'è INVENTARIO con la «i»; «Seleziona» passa a destra, prima del grafico (icone più vicine)
-        // V94: «Seleziona» riquadrata come «Vendi»
-        Button(selecting ? "Fine" : "Seleziona") {
-            Suoni.testa()
-            selecting.toggle()
-            selected = []
-        }
-        .buttonStyle(TastoRiquadroStyle())
+        // V95: «Seleziona» dentro ⋯ (durante la selezione la voce diventa «Fine»); icone più piccole e più vicine
         Button { Suoni.testa(); showStats = true } label: { Image(systemName: "chart.bar.xaxis") }
+            .buttonStyle(IconaBarraStyle())
             .accessibilityLabel("Statistiche")
         Menu {
+            Button(selecting ? "Fine" : "Seleziona", systemImage: selecting ? "checkmark.circle" : "checklist") {
+                Suoni.testa()
+                selecting.toggle()
+                selected = []
+            }
             // V79: Verifica = tira giù la lista; Posizione = Seleziona › Posizione; Cancella tutte le bozze = in Bozze
             Link("Apri l'inventario su Discogs", destination: URL(string: "https://www.discogs.com/sell/manage")!)
                 // V81: il click quando il menu si apre (un gesto sul menu della barra in alto non arriva mai)
                 .onAppear { Suoni.testa() }
         } label: { Image(systemName: "ellipsis.circle") }
+        .menuStyle(.button)
+        .buttonStyle(IconaBarraStyle())
         .accessibilityLabel("Altro")
     }
 

@@ -51,7 +51,18 @@ struct DraftsView: View {
         Group {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
-                    // V93: BOZZE (senza numero) sale nella barra in alto con la «i»; «Pubblica N» va in alto accanto a ⋯
+                    // V93: BOZZE (senza numero) sale nella barra in alto con la «i»
+                    // V95: «Pubblica tutti · N» torna sotto la ricerca, tasto lungo come «Digging» di Cerca
+                    if publishCount > 0 && !publishing {
+                        Button { Suoni.testa(); askPublish = true } label: {
+                            Text("Pubblica tutti · \(publishCount)").font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.accent.opacity(0.4), lineWidth: 1))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                     ForEach(Array(local.enumerated()), id: \.element.id) { coppia in
                         DiscCard(disc: coppia.element)
                             .stampa(stampaT, ritardo: ritardoStampa(coppia.offset), durata: 0.45)
@@ -120,18 +131,15 @@ struct DraftsView: View {
                     }
                 }
             }
-            // V94: niente bolla di vetro in comune su iOS 26; «Pubblica N» riquadrata come «Vendi»
+            // V94: niente bolla di vetro in comune su iOS 26 · V95: solo ⋯ (Pubblica è sotto la ricerca)
             .iconeNellaBarra {
-                // V93: «Pubblica N» in alto (prima: tasto sotto la ricerca)
-                if publishCount > 0 && !publishing {
-                    Button("Pubblica \(publishCount)") { askPublish = true }
-                        .buttonStyle(TastoRiquadroStyle())
-                }
                 Menu {
                     Button("Cancella tutte le bozze", systemImage: "trash", role: .destructive) { chiediCancella = true }
                         // V81: il click quando il menu si apre (un gesto sul menu della barra in alto non arriva mai)
                         .onAppear { Suoni.testa() }
                 } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.button)
+                .buttonStyle(IconaBarraStyle())
                 .accessibilityLabel("Altro")
             }
             .confirmationDialog("Cancellare DEFINITIVAMENTE tutte le bozze su Discogs? Gli annunci In vendita restano.",

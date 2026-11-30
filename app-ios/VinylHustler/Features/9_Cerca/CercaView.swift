@@ -328,6 +328,7 @@ struct CercaView: View {
     @ViewBuilder private var strumenti: some View {
         // V93: le icone in un gruppo solo, più vicine (come nel mock-up)
         Button { Suoni.camera(); scansiona = true } label: { Image(systemName: "camera") }      // V92: la macchina fotografica della barra (era nel mock-up dalla V91)
+            .buttonStyle(IconaBarraStyle())                                                       // V95: più piccola e più vicina
             .accessibilityLabel("Scansiona un disco")
         Button { Suoni.testa(); carrelloAperto = true } label: {
             Image(systemName: "cart")
@@ -340,6 +341,7 @@ struct CercaView: View {
                     }
                 }
         }
+        .buttonStyle(IconaBarraStyle())
         .accessibilityLabel(carrello.voci.isEmpty ? "Carrello" : "Carrello, \(carrello.voci.count) dischi")
     }
 

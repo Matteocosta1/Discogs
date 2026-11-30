@@ -80,10 +80,24 @@ private struct TitoloNellaBarra: ViewModifier {
 }
 
 /// V93 · Le icone della barra in alto più vicine tra loro (come nel mock-up): un gruppo solo, con poco spazio.
+/// V95: ancora più vicine (spazio dimezzato): ogni icona sta nel suo riquadro da 30 punti (IconaBarraStyle).
 struct IconeBarra<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
-        HStack(spacing: 14) { content }
+        HStack(spacing: 2) { content }
+    }
+}
+
+/// V95 · Le icone della barra in alto (⋯, grafico, fotocamera, carrello): 19 punti (3 in meno di prima),
+/// verdi, in un riquadro da 30 punti; si attenuano mentre le premi.
+struct IconaBarraStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 19, weight: .regular))
+            .foregroundStyle(Theme.accent)
+            .frame(width: 30, height: 30)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.5 : 1)
     }
 }
 
@@ -294,14 +308,14 @@ enum InfoTopic: String, Identifiable {
                     "• Vendi: la metti online.",
                 ]),
                 ("Tutte insieme", [
-                    "• «Pubblica N» mette online tutte le bozze in un colpo.",
+                    "• «Pubblica tutti · N» mette online tutte le bozze in un colpo.",
                     "• Il tasto ⋯ in alto: «Cancella tutte le bozze».",
                     "• La ricerca trova per titolo, artista o scatola.",
                 ]),
                 ("Esempio", [
                     "Hai fotografato 30 dischi e li hai salvati come bozza.",
                     "Con calma controlli i prezzi e sistemi quelli che non vanno dalla scheda annuncio.",
-                    "Poi tocchi «Pubblica 30»: sono tutti in vendita.",
+                    "Poi tocchi «Pubblica tutti · 30»: sono tutti in vendita.",
                 ]),
                 ("Attenzione", [
                     "Quando una bozza va online passa in Inventario: qui non la trovi più.",
@@ -321,14 +335,14 @@ enum InfoTopic: String, Identifiable {
                     "• Scorri a sinistra: lo togli dalla vendita.",
                 ]),
                 ("Tasti in alto", [
-                    "• Seleziona: scegli più dischi insieme e cambi la posizione a tutti, oppure li elimini.",
+                    "• ⋯ › Seleziona: scegli più dischi insieme e cambi la posizione a tutti, oppure li elimini.",
                     "• Grafico: le statistiche delle vendite e dei prezzi.",
                     "• ⋯: apri l'inventario su Discogs.",
                     "• Cerca: per titolo, artista o posizione.",
                 ]),
                 ("Esempio", [
                     "Hai spostato 10 dischi dalla Scatola 3 allo Scaffale.",
-                    "Tocca Seleziona, scegli i 10 dischi, poi Posizione › Scaffale.",
+                    "Tocca ⋯ › Seleziona, scegli i 10 dischi, poi Posizione › Scaffale.",
                     "Quando uno si vende, Ordini ti dice dove prenderlo.",
                 ]),
             ]
