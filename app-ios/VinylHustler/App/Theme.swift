@@ -170,6 +170,25 @@ struct TastoBordoStyle: ButtonStyle {
     }
 }
 
+/// V94 · Le scritte della barra in alto (Pubblica, Seleziona) riquadrate come «Vendi»:
+/// bordo verde sottile, angoli arrotondati; verde pieno solo mentre si tiene premuto (come nel mock-up).
+struct TastoRiquadroStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let premuto = configuration.isPressed
+        return configuration.label
+            .font(.system(size: 13, weight: .bold))
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(premuto ? Color.black : Theme.accent)
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background(premuto ? Theme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.accent, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .animation(.easeOut(duration: 0.12), value: premuto)
+    }
+}
+
 /// Stato del disco come targhetta.
 struct StatusTag: View {
     let status: DiscStatus

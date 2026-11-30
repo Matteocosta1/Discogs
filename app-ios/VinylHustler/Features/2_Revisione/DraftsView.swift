@@ -120,22 +120,19 @@ struct DraftsView: View {
                     }
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    IconeBarra {
-                        // V93: «Pubblica N» in alto, scritta verde come «Seleziona» di Inventario (prima: tasto sotto la ricerca)
-                        if publishCount > 0 && !publishing {
-                            Button("Pubblica \(publishCount)") { askPublish = true }
-                                .foregroundStyle(Theme.accent)
-                        }
-                        Menu {
-                            Button("Cancella tutte le bozze", systemImage: "trash", role: .destructive) { chiediCancella = true }
-                                // V81: il click quando il menu si apre (un gesto sul menu della barra in alto non arriva mai)
-                                .onAppear { Suoni.testa() }
-                        } label: { Image(systemName: "ellipsis.circle") }
-                        .accessibilityLabel("Altro")
-                    }
+            // V94: niente bolla di vetro in comune su iOS 26; «Pubblica N» riquadrata come «Vendi»
+            .iconeNellaBarra {
+                // V93: «Pubblica N» in alto (prima: tasto sotto la ricerca)
+                if publishCount > 0 && !publishing {
+                    Button("Pubblica \(publishCount)") { askPublish = true }
+                        .buttonStyle(TastoRiquadroStyle())
                 }
+                Menu {
+                    Button("Cancella tutte le bozze", systemImage: "trash", role: .destructive) { chiediCancella = true }
+                        // V81: il click quando il menu si apre (un gesto sul menu della barra in alto non arriva mai)
+                        .onAppear { Suoni.testa() }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("Altro")
             }
             .confirmationDialog("Cancellare DEFINITIVAMENTE tutte le bozze su Discogs? Gli annunci In vendita restano.",
                                 isPresented: $chiediCancella, titleVisibility: .visible) {

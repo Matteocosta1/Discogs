@@ -87,6 +87,31 @@ struct IconeBarra<Content: View>: View {
     }
 }
 
+extension View {
+    /// V94 · Le icone e le scritte a destra nella barra in alto. Da iOS 26 senza la bolla di vetro in comune
+    /// (prima Pubblica e ⋯, fotocamera e carrello finivano in una bolla sola): come su iOS 18 e nel mock-up.
+    func iconeNellaBarra<Icone: View>(@ViewBuilder _ icone: () -> Icone) -> some View {
+        modifier(IconeNellaBarra(icone: icone()))
+    }
+}
+
+private struct IconeNellaBarra<Icone: View>: ViewModifier {
+    let icone: Icone
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                ToolbarItem(placement: .topBarTrailing) { IconeBarra { icone } }
+                    .sharedBackgroundVisibility(.hidden)
+            }
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .topBarTrailing) { IconeBarra { icone } }
+            }
+        }
+    }
+}
+
 /// V85 · La «i» delle spiegazioni (pagina Foto e fotocamera): tonda, con la «i» nel carattere dell'app (versione 1 del mock-up).
 struct SimboloInfo: View {
     var colore: Color

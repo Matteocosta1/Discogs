@@ -245,7 +245,7 @@ struct CercaView: View {
             .sheet(item: $info) { InfoSheet(topic: $0) }
             .searchable(text: $testo, placement: .navigationBarDrawer(displayMode: .always), prompt: "Artista, titolo, etichetta, barcode")
             .refreshable { await Task { await cerca(daCapo: true) }.value }
-            .toolbar { strumenti }
+            .iconeNellaBarra { strumenti }             // V94: niente bolla di vetro in comune su iOS 26
             .task(id: chiave) {
                 try? await Task.sleep(for: .milliseconds(testo.isEmpty ? 0 : 450))
                 if Task.isCancelled { return }
@@ -325,26 +325,22 @@ struct CercaView: View {
         }
     }
 
-    @ToolbarContentBuilder private var strumenti: some ToolbarContent {
+    @ViewBuilder private var strumenti: some View {
         // V93: le icone in un gruppo solo, più vicine (come nel mock-up)
-        ToolbarItem(placement: .topBarTrailing) {
-            IconeBarra {
-                Button { Suoni.camera(); scansiona = true } label: { Image(systemName: "camera") }      // V92: la macchina fotografica della barra (era nel mock-up dalla V91)
-                    .accessibilityLabel("Scansiona un disco")
-                Button { Suoni.testa(); carrelloAperto = true } label: {
-                    Image(systemName: "cart")
-                        .overlay(alignment: .topTrailing) {
-                            if carrello.voci.count > 0 {
-                                Text("\(carrello.voci.count)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
-                                    .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
-                                    .background(Theme.warn, in: Capsule())
-                                    .offset(x: 9, y: -7)
-                            }
-                        }
+        Button { Suoni.camera(); scansiona = true } label: { Image(systemName: "camera") }      // V92: la macchina fotografica della barra (era nel mock-up dalla V91)
+            .accessibilityLabel("Scansiona un disco")
+        Button { Suoni.testa(); carrelloAperto = true } label: {
+            Image(systemName: "cart")
+                .overlay(alignment: .topTrailing) {
+                    if carrello.voci.count > 0 {
+                        Text("\(carrello.voci.count)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                            .background(Theme.warn, in: Capsule())
+                            .offset(x: 9, y: -7)
+                    }
                 }
-                .accessibilityLabel(carrello.voci.isEmpty ? "Carrello" : "Carrello, \(carrello.voci.count) dischi")
-            }
         }
+        .accessibilityLabel(carrello.voci.isEmpty ? "Carrello" : "Carrello, \(carrello.voci.count) dischi")
     }
 
     private func mettiNelCarrello(_ v: VoceCerca) {

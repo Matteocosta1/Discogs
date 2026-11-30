@@ -157,7 +157,7 @@ struct BarraSezioni: View {
     let badge: [Int: Int]
 
     private static let nomi = ["Foto", "Bozze", "Inventario", "Ordini", "Cerca", "Chat", "Settings", "Collection"]
-    private static let simboli = ["camera", "tray.full", "square.stack.3d.up", "shippingbox", "magnifyingglass", "bubble.left.and.text.bubble.right", "gearshape", "books.vertical"]
+    private static let simboli = ["camera", "tray.full", "square.stack.3d.up", "shippingbox", "magnifyingglass", "bubble.left.and.text.bubble.right", "gearshape", "books.vertical"]   // Collection (7) in realtà è IconaCollection
     /// V93: l'ordine nella barra. Collection ha il numero 7 (così i numeri delle altre sezioni non cambiano), ma sta prima di Chat.
     private static let ordine = [0, 1, 2, 3, 4, 7, 5, 6]
 
@@ -178,11 +178,22 @@ struct BarraSezioni: View {
         }
     }
 
+    /// V94: l'icona di Collection è disegnata (due dorsi dritti e uno inclinato, senza le righette in alto), come nel mock-up.
+    @ViewBuilder private func simbolo(_ k: Int) -> some View {
+        if k == 7 {
+            IconaCollection()
+                .stroke(style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+                .frame(width: 24, height: 24)
+        } else {
+            Image(systemName: Self.simboli[k]).font(.system(size: 21, weight: .regular))
+        }
+    }
+
     private func icona(_ k: Int, posto: Int, t: Double?) -> some View {
         let p = t.map { morbido(($0 - 0.15 - Double(posto) * 0.15) / 0.35) } ?? 1
         let n = badge[k] ?? 0
         return VStack(spacing: 3) {
-            Image(systemName: Self.simboli[k]).font(.system(size: 21, weight: .regular))
+            simbolo(k)
                 .frame(height: 24)
                 .overlay(alignment: .topTrailing) {
                     if n > 0 {
@@ -200,6 +211,23 @@ struct BarraSezioni: View {
         .scaleEffect(0.4 + 0.6 * p)
         .offset(y: 26 * (1 - p))
         .opacity(p)
+    }
+}
+
+/// V94 · Collection nella barra delle sezioni: lo stesso disegno del mock-up (riquadro 24 × 24).
+struct IconaCollection: Shape {
+    func path(in r: CGRect) -> Path {
+        let s = min(r.width, r.height) / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * s, y: r.minY + y * s) }
+        var path = Path()
+        path.addRect(CGRect(origin: p(4, 4), size: CGSize(width: 3.2 * s, height: 16 * s)))
+        path.addRect(CGRect(origin: p(9.4, 4), size: CGSize(width: 3.2 * s, height: 16 * s)))
+        path.move(to: p(15, 5.3))
+        path.addLine(to: p(18, 4.5))
+        path.addLine(to: p(21.4, 19.5))
+        path.addLine(to: p(18.4, 20.3))
+        path.closeSubpath()
+        return path
     }
 }
 

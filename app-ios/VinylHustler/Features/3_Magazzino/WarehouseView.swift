@@ -125,7 +125,7 @@ struct WarehouseView: View {
             .refreshable { await Task { await sync() }.value }
             // V60: la lettura da Discogs la mostra la barra in alto; la rotella resta per le altre operazioni
             .overlay { if loading && letturaT == nil { ProgressView("Attendi…").tint(Theme.accent) } }
-            .toolbar { toolbarItems }
+            .iconeNellaBarra { iconeInAlto }           // V94: niente bolla di vetro in comune su iOS 26
             .safeAreaInset(edge: .bottom) { deleteBar }
             .animation(.snappy, value: selected.isEmpty)
             .task { if listings.isEmpty { await Task { await sync() }.value } }
@@ -133,26 +133,24 @@ struct WarehouseView: View {
             .onChange(of: visibile) { _, v in if v && !listings.isEmpty && !loading { stampaRighe(lettura: false) } }
     }
 
-    @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
+    @ViewBuilder private var iconeInAlto: some View {
         // V93: a sinistra c'è INVENTARIO con la «i»; «Seleziona» passa a destra, prima del grafico (icone più vicine)
-        ToolbarItem(placement: .topBarTrailing) {
-            IconeBarra {
-                Button(selecting ? "Fine" : "Seleziona") {
-                    Suoni.testa()
-                    selecting.toggle()
-                    selected = []
-                }
-                Button { Suoni.testa(); showStats = true } label: { Image(systemName: "chart.bar.xaxis") }
-                    .accessibilityLabel("Statistiche")
-                Menu {
-                    // V79: Verifica = tira giù la lista; Posizione = Seleziona › Posizione; Cancella tutte le bozze = in Bozze
-                    Link("Apri l'inventario su Discogs", destination: URL(string: "https://www.discogs.com/sell/manage")!)
-                        // V81: il click quando il menu si apre (un gesto sul menu della barra in alto non arriva mai)
-                        .onAppear { Suoni.testa() }
-                } label: { Image(systemName: "ellipsis.circle") }
-                .accessibilityLabel("Altro")
-            }
+        // V94: «Seleziona» riquadrata come «Vendi»
+        Button(selecting ? "Fine" : "Seleziona") {
+            Suoni.testa()
+            selecting.toggle()
+            selected = []
         }
+        .buttonStyle(TastoRiquadroStyle())
+        Button { Suoni.testa(); showStats = true } label: { Image(systemName: "chart.bar.xaxis") }
+            .accessibilityLabel("Statistiche")
+        Menu {
+            // V79: Verifica = tira giù la lista; Posizione = Seleziona › Posizione; Cancella tutte le bozze = in Bozze
+            Link("Apri l'inventario su Discogs", destination: URL(string: "https://www.discogs.com/sell/manage")!)
+                // V81: il click quando il menu si apre (un gesto sul menu della barra in alto non arriva mai)
+                .onAppear { Suoni.testa() }
+        } label: { Image(systemName: "ellipsis.circle") }
+        .accessibilityLabel("Altro")
     }
 
     @ViewBuilder private var deleteBar: some View {

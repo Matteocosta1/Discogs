@@ -347,35 +347,26 @@ struct CollectionView: View {
                         var t = Transaction(); t.disablesAnimations = true
                         withTransaction(t) { filtriDa = PuntoFiltri(punto: CGPoint(x: f.midX, y: f.midY)) }
                     } label: {
-                        Label(etichettaFiltri, systemImage: "slider.horizontal.3")
+                        Image(systemName: "slider.horizontal.3")          // V94: solo l'icona (tolta la scritta «Filtri»)
                     }
                     .buttonStyle(TastoNavStyle(attivo: store.filtri.attivi > 0))
+                    .accessibilityLabel(store.filtri.attivi > 0 ? "Filtri: \(store.lista.count) di \(store.dischi.count)" : "Filtri")
                 }
-                .frame(width: larghezzaFiltri, height: 34)
+                .frame(width: 44, height: 34)
             }
             Button {
                 Suoni.tocco()
                 vistaPila.toggle()
                 stampaLista()
             } label: {
-                Label("View", systemImage: "line.3.horizontal")
+                Image(systemName: "line.3.horizontal")                   // V94: solo l'icona (tolta la scritta «View»)
             }
             .buttonStyle(TastoNavStyle(attivo: false))
-            .fixedSize()
+            .frame(width: 44, height: 34)
             .accessibilityLabel(vistaPila ? "Lista" : "Pila")
             Spacer()
         }
         .frame(height: 34)
-    }
-
-    private var etichettaFiltri: String {
-        store.filtri.attivi > 0 ? "Filtri · \(store.lista.count) di \(store.dischi.count)" : "Filtri"
-    }
-
-    private var larghezzaFiltri: CGFloat {
-        let t = etichettaFiltri as NSString
-        let w = t.size(withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold)]).width
-        return ceil(w) + 26 + 17 + 7
     }
 
     /// Min · Medio · Max: tre riquadri separati, i numeri tutti della stessa grandezza.
