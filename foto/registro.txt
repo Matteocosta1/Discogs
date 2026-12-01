@@ -1,0 +1,55 @@
+== iPhone SE (3rd generation) · iOS 18.6 (9B1684FB-5957-47B9-9098-EDC9C5D1991A)
+TEMPO SCADUTO (60 s): xcrun simctl status_bar 9B1684FB-5957-47B9-9098-EDC9C5D1991A override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+avviata: iPhone SE (3rd generation) · iOS 18.6
+  01-foto · iPhone SE (3rd generation)
+  02-bozze · iPhone SE (3rd generation)
+  03-inventario · iPhone SE (3rd generation)
+  04-ordini · iPhone SE (3rd generation)
+  05-cerca · iPhone SE (3rd generation)
+  06-scheda · iPhone SE (3rd generation)
+  07-versioni · iPhone SE (3rd generation)
+  08-collection · iPhone SE (3rd generation)
+  09-chat · iPhone SE (3rd generation)
+  10-settings · iPhone SE (3rd generation)
+fatto: iPhone SE (3rd generation) · iOS 18.6
+== iPhone 16 Pro Max · iOS 18.6 (8BE54E52-FC4F-44F7-8011-7D6A376D8D64)
+TEMPO SCADUTO (60 s): xcrun simctl status_bar 8BE54E52-FC4F-44F7-8011-7D6A376D8D64 override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+avviata: iPhone 16 Pro Max · iOS 18.6
+  01-foto · iPhone 16 Pro Max
+  02-bozze · iPhone 16 Pro Max
+  03-inventario · iPhone 16 Pro Max
+  04-ordini · iPhone 16 Pro Max
+  05-cerca · iPhone 16 Pro Max
+  06-scheda · iPhone 16 Pro Max
+  07-versioni · iPhone 16 Pro Max
+  08-collection · iPhone 16 Pro Max
+TEMPO SCADUTO (60 s): xcrun simctl terminate 8BE54E52-FC4F-44F7-8011-7D6A376D8D64 it.vinylhustler.app
+== iPhone 13 mini · iOS 18.6 (E2E0EC6B-58F7-4275-BEFB-832CFB499B7B)
+TEMPO SCADUTO (60 s): xcrun simctl status_bar E2E0EC6B-58F7-4275-BEFB-832CFB499B7B override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+avviata: iPhone 13 mini · iOS 18.6
+TEMPO SCADUTO (60 s): xcrun simctl terminate E2E0EC6B-58F7-4275-BEFB-832CFB499B7B it.vinylhustler.app
+.github/schermi/foto.sh: line 8: 16780 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' "$t" "$@"
+  01-foto · iPhone 13 mini
+TEMPO SCADUTO (60 s): xcrun simctl terminate E2E0EC6B-58F7-4275-BEFB-832CFB499B7B it.vinylhustler.app
+.github/schermi/foto.sh: line 8: 22978 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' "$t" "$@"
+  02-bozze · iPhone 13 mini
+TEMPO SCADUTO (60 s): xcrun simctl terminate E2E0EC6B-58F7-4275-BEFB-832CFB499B7B it.vinylhustler.app
+.github/schermi/foto.sh: line 8: 27666 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' "$t" "$@"
+  03-inventario · iPhone 13 mini
+TEMPO SCADUTO (60 s): xcrun simctl terminate E2E0EC6B-58F7-4275-BEFB-832CFB499B7B it.vinylhustler.app
+.github/schermi/foto.sh: line 8: 35255 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' "$t" "$@"
+  04-ordini · iPhone 13 mini
+== iPhone 15 Pro · iOS 18.6 (9A71185D-0595-44CF-BFAB-E196FF9AC5B7)
+TEMPO SCADUTO (60 s): xcrun simctl status_bar 9A71185D-0595-44CF-BFAB-E196FF9AC5B7 override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+avviata: iPhone 15 Pro · iOS 18.6
+  01-foto · iPhone 15 Pro
+  02-bozze · iPhone 15 Pro
+  03-inventario · iPhone 15 Pro
+  04-ordini · iPhone 15 Pro
+  05-cerca · iPhone 15 Pro
+  06-scheda · iPhone 15 Pro
+  07-versioni · iPhone 15 Pro
+  08-collection · iPhone 15 Pro
+  09-chat · iPhone 15 Pro
+  10-settings · iPhone 15 Pro
+fatto: iPhone 15 Pro · iOS 18.6
