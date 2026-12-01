@@ -9,7 +9,8 @@ runtime() {
   xcrun simctl list runtimes -j | python3 -c '
 import json,sys
 m=sys.argv[1]
-rs=[r for r in json.load(sys.stdin)["runtimes"] if "iOS" in r["identifier"] and r.get("isAvailable")]
+import re
+rs=[r for r in json.load(sys.stdin)["runtimes"] if re.search(r"SimRuntime\.iOS-[0-9]+-[0-9]+(-[0-9]+)?$", r["identifier"]) and r.get("isAvailable")]
 if m!="max": rs=[r for r in rs if r["version"].split(".")[0]==m]
 rs.sort(key=lambda r: tuple(int(x) for x in r["version"].split(".")))
 print(rs[-1]["identifier"]+" "+rs[-1]["version"] if rs else "")' "$1"
@@ -46,8 +47,13 @@ fai() {
   local T="${m%%|*}" vero="${m#*|}"
   local U; U=$(xcrun simctl create "v-$vero-$ver" "$T" "$R" 2>&1) || { echo "SALTO $vero iOS $ver: $U"; return; }
   echo "== $vero · iOS $ver ($U)"
-  xcrun simctl boot "$U"
-  xcrun simctl bootstatus "$U" -b > /dev/null
+  local ok=0
+  for t in 1 2 3; do
+    xcrun simctl boot "$U" 2>/dev/null
+    if xcrun simctl bootstatus "$U" -b > /dev/null 2>&1; then ok=1; break; fi
+    echo "riprovo l'avvio di $vero ($t)"; sleep 15
+  done
+  [ $ok = 1 ] || { echo "SALTO $vero iOS $ver: non si avvia"; xcrun simctl delete "$U"; return; }
   xcrun simctl status_bar "$U" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 2>/dev/null || true
   xcrun simctl install "$U" "$APP"
@@ -74,8 +80,15 @@ fai() {
 
 corsia() { for d in "$@"; do fai "${d%%|*}" "${d#*|}"; done; }
 
+# dopo gli scaricamenti il servizio dei simulatori si riavvia pulito
+xcrun simctl shutdown all 2>/dev/null
+killall -9 com.apple.CoreSimulator.CoreSimulatorService 2>/dev/null
+sleep 10
+xcrun simctl list runtimes
 corsia "26|iPhone 13 mini" "26|iPad Air 11-inch" "max|iPhone 17" "18|iPhone 16 Pro Max" > corsia1.log 2>&1 &
+sleep 20
 corsia "26|iPhone 14" "26|iPhone 16 Pro Max" "18|iPhone SE (3rd generation)" "max|iPhone 17 Pro Max" > corsia2.log 2>&1 &
+sleep 20
 corsia "26|iPhone 17 Pro" "18|iPhone 13 mini" "18|iPhone 15 Pro" > corsia3.log 2>&1 &
 wait
 cat corsia1.log corsia2.log corsia3.log | tee foto/registro.txt
