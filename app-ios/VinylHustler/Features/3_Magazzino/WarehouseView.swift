@@ -81,7 +81,8 @@ struct WarehouseView: View {
     private var list: some View {
         List {
             Section {
-                HStack {
+                // V98: tre riquadri separati, come Min · Medio · Max di Collection
+                HStack(spacing: 8) {
                     statConta(Double(forSaleCount), contaDa.online, "Online") { String(Int($0.rounded())) }
                     Button { selectedTab = 1 } label: {        // porta alla pagina Bozze
                         statConta(Double(draftCount), contaDa.bozze, "Bozze") { String(Int($0.rounded())) }
@@ -89,6 +90,8 @@ struct WarehouseView: View {
                     .buttonStyle(.plain)
                     statConta(totalValue, contaDa.euro, "Euro") { euro($0) }
                 }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 6, trailing: 16))
                 if let letturaT {
                     BarraLettura(inizio: letturaT, fine: letturaFine, testoFine: "\(listings.count) ANNUNCI · AGGIORNATO")
                 }
@@ -228,12 +231,15 @@ struct WarehouseView: View {
     /// V60 · p8: il numero conta da `partenza` al valore (mentre arrivano i dati, o quando un disco viene tolto).
     private func statConta(_ valore: Double, _ partenza: Double, _ label: String,
                            _ formato: @escaping (Double) -> String) -> some View {
-        VStack(alignment: .leading) {
+        VStack(spacing: 3) {
             NumeroConta(valore: valore, da: contaT, partenza: partenza, ritardo: 0.15, durata: 0.9, formato: formato)
-                .font(.system(size: 28, weight: .bold)).foregroundStyle(Theme.glow)
-                .lineLimit(1).minimumScaleFactor(0.5)          // sempre su una riga: € compreso
-            Text(label).font(.system(size: 13)).foregroundStyle(Theme.muted)
-        }.frame(maxWidth: .infinity, alignment: .leading)
+                .font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.glow)
+                .lineLimit(1).minimumScaleFactor(0.5).monospacedDigit()   // sempre su una riga: € compreso
+            Text(label).font(.system(size: 12)).foregroundStyle(Theme.muted)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))   // V98: un riquadro per numero
     }
 
     /// V60 · p8: quando parte la stampa di ogni riga (oltre la dodicesima partono insieme: sono fuori schermo).
@@ -255,6 +261,14 @@ struct WarehouseView: View {
         .stampa(stampaT, ritardo: ritardoStampa(indice))
         .ritiro(ritiro[l.id])
         .contentShape(Rectangle())
+        // V98: ogni disco nel suo riquadro staccato (come Bozze); anno, etichetta, Have/Want e mercato da Discogs
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+        .task(id: l.release.id) {
+            await PrezziCerca.shared.carica(l.release.id, client: seller.client, valuta: seller.currency)
+            await InfoDischi.shared.carica(l.release.id, client: seller.client)
+        }
         .onTapGesture {
             guard selecting else { return }              // fuori da Seleziona: titolo = Discogs, tasto a destra = scheda
             if isSelected { selected.remove(l.id) } else { selected.insert(l.id) }
@@ -382,42 +396,49 @@ struct ListingRow: View {
         return UIImage(contentsOfFile: AppFolders.covers.appendingPathComponent(file).path)
     }
 
+    /// V98 · Come i risultati di Cerca: titolo, anno · formato · etichetta, condizione e scatola,
+    /// «da X € · N in vendita», Have · Want; a destra il tuo prezzo e sotto ▶ e Modifica. Un riquadro per disco.
     var body: some View {
-        HStack(spacing: 12) {
+        let info = InfoDischi.shared.info(di: listing.release.id)
+        return HStack(spacing: 12) {
             if selecting {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 22))
                     .foregroundStyle(checkColor)
             }
             cover
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 titleView
-                // Uguale per tutti, sempre una riga: condizioni (vinile / copertina) · posizione (V79: niente «Online»).
+                Text(info?.meta ?? "…").font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
+                // condizioni (vinile / copertina) · posizione (V79: niente «Online»)
                 HStack(spacing: 8) { grades; placeText }
                     .lineLimit(1)
+                RigheMercato(prezzo: PrezziCerca.shared.prezzo(listing.release.id), have: info?.have, want: info?.want)
             }
-            Spacer()
-            if let p = listing.price?.value {
-                Text(p, format: .currency(code: listing.price?.currency ?? currency))
-                    .font(.system(size: 15, weight: .semibold))
-            }
-            if !selecting, let onEdit {
-                Button(action: onEdit) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                        .frame(width: 38, height: 38)
-                        .background(Theme.military, in: Circle())
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 8) {
+                if let p = listing.price?.value {
+                    Text(p, format: .currency(code: listing.price?.currency ?? currency))
+                        .font(.system(size: 15, weight: .bold)).lineLimit(1).fixedSize()
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Modifica l'annuncio")
-            }
-            // V65: Ascolto a lato, dopo prezzo e annuncio (non in Seleziona)
-            if !selecting, let onListen {
-                TastoAscolta(nome: titleText, azione: onListen)
-                    .frame(width: 38, height: 38)
+                if !selecting {
+                    HStack(spacing: 6) {
+                        // V65: Ascolto (non in Seleziona); V98: ▶ poi Modifica, tondi da 30 come in Bozze
+                        if let onListen {
+                            TastoAscolta(nome: titleText, azione: onListen)
+                                .frame(width: 30, height: 30)
+                        }
+                        if let onEdit {
+                            Button(action: onEdit) { TondoBordo(simbolo: "slider.horizontal.3") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Modifica l'annuncio")
+                        }
+                    }
+                }
             }
         }
+        .padding(10)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
     }
 
     private var titleText: String { listing.release.description ?? "Release \(listing.release.id)" }
@@ -462,7 +483,7 @@ struct ListingRow: View {
                 }
             }
         }
-        .copertina(52)                              // V81: quadrata come in Cerca, senza contorno
+        .copertina(56)                              // V81: quadrata come in Cerca, senza contorno (V98: 56 come Cerca)
     }
 
     /// La posizione: quella scritta su Discogs, altrimenti quella dell'app.

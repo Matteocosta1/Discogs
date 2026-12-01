@@ -462,28 +462,10 @@ struct RigaCerca: View {
             }
             Spacer(minLength: 4)
             HStack(spacing: 6) {
-                GeometryReader { g in
-                    Button {
-                        let f = g.frame(in: .global)
-                        ascolta(CGPoint(x: f.midX, y: f.midY))
-                    } label: {
-                        Image(systemName: "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
-                            .frame(width: 36, height: 36)
-                            .overlay(Circle().stroke(Theme.accent.opacity(0.4), lineWidth: 1))
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .frame(width: 36, height: 36)
-                .accessibilityLabel("Ascolta \(voce.nome)")
-                Button(action: carrello) {
-                    Image(systemName: nelCarrello ? "checkmark" : "plus").font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(nelCarrello ? Color.black : Theme.accent)
-                        .frame(width: 36, height: 36)
-                        .background(nelCarrello ? Theme.accent : Color.clear, in: Circle())
-                        .overlay(Circle().stroke(Theme.accent.opacity(nelCarrello ? 0 : 0.4), lineWidth: 1))
-                        .contentShape(Circle())
-                }
+                // V98: i tondi uguali in tutta l'app (30 punti, bordo verde)
+                TastoAscolta(nome: voce.nome, azione: ascolta)
+                    .frame(width: 30, height: 30)
+                Button(action: carrello) { TondoBordo(simbolo: nelCarrello ? "checkmark" : "plus", acceso: nelCarrello) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(nelCarrello ? "Nel carrello" : "Aggiungi al carrello")
             }
@@ -497,7 +479,7 @@ struct RigaCerca: View {
             .padding(.leading, 68)                      // allineata ai testi: copertina 56 + spazio 12
       }
         .padding(10)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))   // V98: come Bozze
         .contentShape(Rectangle())
     }
 }

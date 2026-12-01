@@ -495,19 +495,20 @@ struct CollectionView: View {
 
     private var lista: some View {
         ScrollView {
-            LazyVStack(spacing: 0) {
+            // V98: ogni disco nel suo riquadro (come Bozze), 12 punti tra uno e l'altro
+            LazyVStack(spacing: 12) {
                 ForEach(Array(store.lista.enumerated()), id: \.element.id) { i, d in
                     RigaColl(disco: d, valore: valore(d), variazione: variazione(d)?.percento,
+                             prezzo: prezzi.prezzo(d.releaseID), info: InfoDischi.shared.info(di: d.releaseID),
                              nascosta: alzato?.disco.id == d.id, prima: i == 0) { cover in alza(d, cover) }
                         .task(id: d.releaseID) {
                             await prezzi.carica(d.releaseID, client: seller.client, valuta: seller.currency)
                             if let v = prezzi.prezzo(d.releaseID)?.da { store.segnaPrezzo(d.releaseID, v) }
+                            await InfoDischi.shared.carica(d.releaseID, client: seller.client)
                         }
                         .stampa(stampaT, ritardo: 0.1 + Double(min(i, 10)) * 0.09, durata: 0.45)
                 }
             }
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .padding(.horizontal, 16).padding(.bottom, 24)
             Text("Dati di Discogs. This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs.")
                 .font(.system(size: 11)).foregroundStyle(Theme.muted)
@@ -533,17 +534,17 @@ struct CollectionView: View {
                     Text("Nessun tuo disco con questo nome.").font(.system(size: 14)).foregroundStyle(Theme.muted)
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
                 } else {
-                    LazyVStack(spacing: 0) {
+                    LazyVStack(spacing: 12) {
                         ForEach(Array(miei.enumerated()), id: \.element.id) { i, d in
                             RigaColl(disco: d, valore: valore(d), variazione: variazione(d)?.percento,
+                                     prezzo: prezzi.prezzo(d.releaseID), info: InfoDischi.shared.info(di: d.releaseID),
                                      nascosta: alzato?.disco.id == d.id, prima: i == 0) { cover in alza(d, cover) }
                                 .task(id: d.releaseID) {
                                     await prezzi.carica(d.releaseID, client: seller.client, valuta: seller.currency)
+                                    await InfoDischi.shared.carica(d.releaseID, client: seller.client)
                                 }
                         }
                     }
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 Text("CATALOGO DISCOGS").font(Theme.mono(10, .bold)).tracking(2).foregroundStyle(Theme.glow)
                     .padding(.top, 10)
@@ -553,15 +554,13 @@ struct CollectionView: View {
                     Text("Nessun disco nel catalogo.").font(.system(size: 14)).foregroundStyle(Theme.muted)
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
                 } else {
-                    LazyVStack(spacing: 0) {
+                    LazyVStack(spacing: 12) {
                         ForEach(Array(catalogo.enumerated()), id: \.element.id) { i, r in
                             RigaCatalogoColl(risultato: r, prezzo: prezzi.prezzo(r.id), prima: i == 0, nella: nellaCollezione.contains(r.id),
                                              lavoro: aggiungo.contains(r.id)) { Task { await aggiungi(r) } }
                                 .task { await prezzi.carica(r.id, client: seller.client, valuta: seller.currency) }
                         }
                     }
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 Text("Dati di Discogs. This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs.")
                     .font(.system(size: 11)).foregroundStyle(Theme.muted)
@@ -673,44 +672,49 @@ private struct EtichettaNav: LabelStyle {
 
 // MARK: - Una riga della Lista
 
+/// V98 · Come i risultati di Cerca: titolo, anno · formato · etichetta, «da X € · N in vendita», Have · Want;
+/// a destra il valore e sotto la percentuale. Ogni disco nel suo riquadro, come Bozze.
 struct RigaColl: View {
     let disco: DiscoColl
     let valore: Double?
     let variazione: Double?
+    var prezzo: PrezzoCerca? = nil
+    var info: InfoDischi.Info? = nil
     var nascosta = false
     var prima = false
     /// Tocco: la copertina sale al centro (da dove si trova sullo schermo).
     let tocca: (CGRect) -> Void
 
+    private var meta: String { [disco.annoTesto, disco.formato, disco.etichetta].filter { !$0.isEmpty }.joined(separator: " · ") }
+
     var body: some View {
         HStack(spacing: 12) {
             AsyncImage(url: disco.miniatura ?? disco.copertina) { im in im.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
-                .copertina(52)
+                .copertina(56)
                 .opacity(nascosta ? 0 : 1)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(disco.nome).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                HStack(spacing: 8) {
-                    if let variazione { PastigliaVariazione(percento: variazione) }
-                    Text(disco.riga).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
-                }
+                Text(meta).font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
+                RigheMercato(prezzo: prezzo, have: info?.have, want: info?.want)
             }
             Spacer(minLength: 6)
-            Text(valore.map { soldiIT($0, "EUR") } ?? "…")
-                .font(.system(size: 15, weight: .semibold)).monospacedDigit()
-                .foregroundStyle(valore == nil ? Theme.muted : Theme.text)
-                .lineLimit(1)
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(valore.map { soldiIT($0, "EUR") } ?? "…")
+                    .font(.system(size: 15, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(valore == nil ? Theme.muted : Theme.text)
+                    .lineLimit(1).fixedSize()
+                if let variazione { PastigliaVariazione(percento: variazione) }
+            }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .overlay(alignment: .top) {
-            if !prima { Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 78) }
-        }
+        .padding(10)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
         .contentShape(Rectangle())
         .overlay {
             GeometryReader { g in
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture {
                         let f = g.frame(in: .global)
-                        tocca(CGRect(x: f.minX + 14, y: f.midY - 26, width: 52, height: 52))
+                        tocca(CGRect(x: f.minX + 10, y: f.midY - 28, width: 56, height: 56))
                     }
             }
         }
@@ -732,7 +736,7 @@ struct RigaCatalogoColl: View {
     var body: some View {
         HStack(spacing: 12) {
             AsyncImage(url: URL(string: risultato.thumb ?? risultato.coverImage ?? "")) { im in im.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
-                .copertina(52)
+                .copertina(56)
             VStack(alignment: .leading, spacing: 4) {
                 Text(risultato.title.replacingOccurrences(of: " - ", with: " – "))
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
@@ -751,24 +755,15 @@ struct RigaCatalogoColl: View {
                     .lineLimit(1).fixedSize().monospacedDigit()
             }
             Button { Suoni.tocco(); aggiungi() } label: {
-                Group {
-                    if lavoro { ProgressView().controlSize(.small).tint(Theme.accent) }
-                    else { Image(systemName: nella ? "checkmark" : "plus").font(.system(size: 14, weight: .bold)) }
-                }
-                .foregroundStyle(nella ? Color.black : Theme.accent)
-                .frame(width: 36, height: 36)
-                .background(nella ? Theme.accent : Color.clear, in: Circle())
-                .overlay(Circle().stroke(Theme.accent.opacity(nella ? 0 : 0.4), lineWidth: 1))
-                .contentShape(Circle())
+                if lavoro { ProgressView().controlSize(.small).tint(Theme.accent).frame(width: 30, height: 30) }
+                else { TondoBordo(simbolo: nella ? "checkmark" : "plus", acceso: nella) }   // V98
             }
             .buttonStyle(.plain)
             .disabled(lavoro || nella)
             .accessibilityLabel(nella ? "In Collection" : "Add to Collection")
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .overlay(alignment: .top) {
-            if !prima { Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 78) }
-        }
+        .padding(10)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))   // V98: un riquadro per disco
     }
 
     /// «90,00 €» (il prezzo più basso in vendita oggi), «…» mentre si legge (se nessuno lo vende lo dice la riga sotto).

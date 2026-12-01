@@ -321,22 +321,16 @@ struct DraftRow: View {
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.glow)
                         .lineLimit(1).minimumScaleFactor(0.85)
                     Spacer(minLength: 4)
+                    // V98: tutti tondi vuoti col bordo (rosso per Elimina) tranne Vendi: Elimina · ▶ · Modifica · Vendi
                     HStack(spacing: 6) {
-                        Button(action: onDelete) {
-                            Image(systemName: "trash").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.warn)
-                                .frame(width: 30, height: 30).background(Theme.warnSoft, in: Circle())
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("Elimina la bozza")
-                        Button(action: onEdit) {
-                            Image(systemName: "slider.horizontal.3").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
-                                .frame(width: 30, height: 30).background(Theme.military, in: Circle())
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("Modifica l'annuncio")
-                        // V65: Ascolto a lato, dopo cestino e annuncio, prima di Vendi
+                        Button(action: onDelete) { TondoBordo(simbolo: "trash", colore: Theme.warn) }
+                            .buttonStyle(.plain).accessibilityLabel("Elimina la bozza")
                         if let onListen, !lit {
                             TastoAscolta(nome: listing.release.description ?? "", azione: onListen)
                                 .frame(width: 30, height: 30)
                         }
+                        Button(action: onEdit) { TondoBordo(simbolo: "slider.horizontal.3") }
+                            .buttonStyle(.plain).accessibilityLabel("Modifica l'annuncio")
                         Button(action: onSell) {
                             Text("Vendi").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
                                 .lineLimit(1).fixedSize()          // V54: mai "V…", anche sugli schermi più stretti

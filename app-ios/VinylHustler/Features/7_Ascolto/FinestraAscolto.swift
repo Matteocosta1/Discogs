@@ -28,14 +28,12 @@ struct TastoAscolta: View {
                 let f = g.frame(in: .global)
                 azione(CGPoint(x: f.midX, y: f.midY))
             } label: {
+                // V98: uguale agli altri tasti tondi (TondoBordo): vuoto, bordo verde, ▶ verde
                 ZStack {
-                    Circle().fill(Color.black.opacity(0.42))
-                    Circle().stroke(Theme.glow.opacity(0.85), lineWidth: 1.5)
-                        .shadow(color: Theme.glow.opacity(0.45), radius: 4)
+                    Circle().stroke(Theme.accent, lineWidth: 1.5)
                     Image(systemName: "play.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Theme.glow)
-                        .shadow(color: Theme.glow.opacity(0.8), radius: 3)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Theme.accent)
                         .offset(x: 1)
                 }
                 .frame(width: g.size.width, height: g.size.height)

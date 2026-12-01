@@ -93,14 +93,7 @@ struct VersioniSheet: View {
             Spacer(minLength: 6)
             Text(PrezziCerca.testo(prezzi.prezzo(v.id))).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.money)
                 .lineLimit(1).fixedSize()
-            Button { tocca(v) } label: {
-                Image(systemName: dentro ? "checkmark" : "plus").font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(dentro ? Color.black : Theme.accent)
-                    .frame(width: 36, height: 36)
-                    .background(dentro ? Theme.accent : Color.clear, in: Circle())
-                    .overlay(Circle().stroke(Theme.accent.opacity(dentro ? 0 : 0.4), lineWidth: 1))
-                    .contentShape(Circle())
-            }
+            Button { tocca(v) } label: { TondoBordo(simbolo: dentro ? "checkmark" : "plus", acceso: dentro) }   // V98
             .buttonStyle(.plain)
             .accessibilityLabel(dentro ? "Nel carrello" : "Aggiungi al carrello")
         }

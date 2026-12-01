@@ -207,8 +207,8 @@ final class DiscogsClient: @unchecked Sendable {
         _ = try await raw(aggiungi ? "PUT" : "DELETE", "/users/\(username)/wants/\(releaseID)")
     }
 
-    func release(_ id: Int, currency: String? = nil) async throws -> Release {
-        try await request("GET", "/releases/\(id)", query: currency.map { ["curr_abbr": $0] } ?? [:])
+    func release(_ id: Int, currency: String? = nil, bassa: Bool = false) async throws -> Release {
+        try await request("GET", "/releases/\(id)", query: currency.map { ["curr_abbr": $0] } ?? [:], bassa: bassa)
     }
 
     /// V90 · La stampa principale di un album (quella che Discogs mostra sulla pagina del master).

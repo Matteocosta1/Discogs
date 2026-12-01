@@ -170,6 +170,24 @@ struct TastoBordoStyle: ButtonStyle {
     }
 }
 
+/// V98 · Il tasto tondo uguale in tutta l'app (Bozze, Inventario, Cerca, Collection, Versioni):
+/// 30 punti, vuoto con il bordo verde (rosso per Elimina); verde pieno quando è «acceso» (✓ nel carrello o in collezione).
+struct TondoBordo: View {
+    let simbolo: String
+    var colore: Color = Theme.accent
+    var acceso = false
+
+    var body: some View {
+        Image(systemName: simbolo)
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(acceso ? Color.black : colore)
+            .frame(width: 30, height: 30)
+            .background(acceso ? colore : Color.clear, in: Circle())
+            .overlay(Circle().stroke(colore, lineWidth: acceso ? 0 : 1.5))
+            .contentShape(Circle())
+    }
+}
+
 /// Stato del disco come targhetta.
 struct StatusTag: View {
     let status: DiscStatus
