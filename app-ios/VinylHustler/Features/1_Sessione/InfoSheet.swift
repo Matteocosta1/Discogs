@@ -91,11 +91,14 @@ struct IconeBarra<Content: View>: View {
 /// V95 · Le icone della barra in alto (⋯, grafico, fotocamera, carrello): 19 punti (3 in meno di prima),
 /// verdi, in un riquadro da 30 punti; si attenuano mentre le premi.
 struct IconaBarraStyle: ButtonStyle {
+    var misura: CGFloat = 19        // V97: in Cerca 17 (fotocamera e carrello più piccoli e più distanti)
+    var riquadro: CGFloat = 30
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 19, weight: .regular))
+            .font(.system(size: misura, weight: .regular))
             .foregroundStyle(Theme.accent)
-            .frame(width: 30, height: 30)
+            .frame(width: riquadro, height: riquadro)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.5 : 1)
     }

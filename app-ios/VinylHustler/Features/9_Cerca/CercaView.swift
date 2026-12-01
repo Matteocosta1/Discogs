@@ -327,24 +327,28 @@ struct CercaView: View {
         }
     }
 
-    @ViewBuilder private var strumenti: some View {
-        // V93: le icone in un gruppo solo, più vicine (come nel mock-up)
-        Button { Suoni.camera(); scansiona = true } label: { Image(systemName: "camera") }      // V92: la macchina fotografica della barra (era nel mock-up dalla V91)
-            .buttonStyle(IconaBarraStyle())                                                       // V95: più piccola e più vicina
-            .accessibilityLabel("Scansiona un disco")
-        Button { Suoni.testa(); carrelloAperto = true } label: {
-            Image(systemName: "cart")
-                .overlay(alignment: .topTrailing) {
-                    if carrello.voci.count > 0 {
-                        Text("\(carrello.voci.count)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
-                            .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
-                            .background(Theme.warn, in: Capsule())
-                            .offset(x: 9, y: -7)
+    /// V97: fotocamera e carrello più piccoli (17 punti) e più distanti tra loro, perché non si tocchino insieme.
+    private var stileIcone: IconaBarraStyle { IconaBarraStyle(misura: 17, riquadro: 32) }
+
+    private var strumenti: some View {
+        HStack(spacing: 14) {
+            Button { Suoni.camera(); scansiona = true } label: { Image(systemName: "camera") }      // V92: la macchina fotografica della barra (era nel mock-up dalla V91)
+                .buttonStyle(stileIcone)
+                .accessibilityLabel("Scansiona un disco")
+            Button { Suoni.testa(); carrelloAperto = true } label: {
+                Image(systemName: "cart")
+                    .overlay(alignment: .topTrailing) {
+                        if carrello.voci.count > 0 {
+                            Text("\(carrello.voci.count)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                                .background(Theme.warn, in: Capsule())
+                                .offset(x: 9, y: -7)
+                        }
                     }
-                }
+            }
+            .buttonStyle(stileIcone)
+            .accessibilityLabel(carrello.voci.isEmpty ? "Carrello" : "Carrello, \(carrello.voci.count) dischi")
         }
-        .buttonStyle(IconaBarraStyle())
-        .accessibilityLabel(carrello.voci.isEmpty ? "Carrello" : "Carrello, \(carrello.voci.count) dischi")
     }
 
     /// V96: con più stampe si sceglie quale in VERSIONI; con una sola va subito nel carrello (o se ne esce).

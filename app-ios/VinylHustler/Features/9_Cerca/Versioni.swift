@@ -106,7 +106,8 @@ struct VersioniSheet: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .overlay(alignment: .bottom) { if !ultima { Rectangle().fill(Theme.line).frame(height: 0.5) } }
-        .task { await prezzi.carica(v.id, client: seller.client, valuta: seller.currency) }
+        // V97: in corsia alta (il foglio l'hai aperto tu: i prezzi non aspettano quelli della lista)
+        .task { await prezzi.carica(v.id, client: seller.client, valuta: seller.currency, bassa: false) }
     }
 
     private func tocca(_ v: MasterVersion) {

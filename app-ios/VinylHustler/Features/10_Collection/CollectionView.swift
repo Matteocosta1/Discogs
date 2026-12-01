@@ -74,6 +74,8 @@ final class CollezioneStore {
     private var giroPrezzi: Task<Void, Never>?
     private var idsPrezzi: Set<Int> = []
     private(set) var mercatoLetto = false
+    /// V97: il giro dei prezzi va solo mentre Collection è a schermo (fuori lascia libera la corsia bassa a Cerca)
+    var aSchermo = false
 
     private static let chiavePaesi = "collezionePaesi"
     private static let chiaveStoria = "collezioneStoriaPrezzi"
@@ -195,6 +197,7 @@ final class CollezioneStore {
         mercatoLetto = false
         giroPrezzi = Task { @MainActor in
             for id in ids {
+                while !aSchermo && !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
                 if Task.isCancelled { return }
                 await PrezziCerca.shared.carica(id, client: client, valuta: valuta)
             }
@@ -285,6 +288,7 @@ struct CollectionView: View {
     @Environment(\.sezioneVisibile) private var visibile
     @State private var info: InfoTopic?
     @AppStorage("collezioneVista") private var vistaPila = false
+    @State private var giroPagina = 0                    // V97: uscendo dalla sezione la lista riparte dall'inizio
     @State private var filtriDa: PuntoFiltri?
     @State private var alzato: Alzato?
     @State private var ascolta: BersaglioAscolto?
@@ -359,10 +363,12 @@ struct CollectionView: View {
             .presentationBackground(.clear)
         }
         .task(id: visibile) {
+            store.aSchermo = visibile
             // V96: uscendo dalla sezione il disco aperto si chiude (al ritorno la pagina riparte pulita)
+            // V97: e riparte dalla prima pagina: niente ricerca, lista dall'inizio
             guard visibile else {
                 var t = Transaction(); t.disablesAnimations = true
-                withTransaction(t) { alzato = nil }
+                withTransaction(t) { alzato = nil; testo = ""; giroPagina += 1 }
                 return
             }
             if store.letta { stampaLista() }
@@ -380,7 +386,7 @@ struct CollectionView: View {
             riquadri
                 .padding(.horizontal, 16).padding(.bottom, 12)
             if cercando {
-                risultati
+                risultati.id(giroPagina)
             } else if let e = store.errore, store.dischi.isEmpty {
                 Text(e).font(.system(size: 14)).foregroundStyle(Theme.warn).padding(16)
                 Spacer()
@@ -397,7 +403,7 @@ struct CollectionView: View {
                 PilaColl(dischi: store.lista, valore: valore, alza: alza)
                     .padding(.horizontal, 16)
             } else {
-                lista
+                lista.id(giroPagina)
             }
         }
     }
@@ -413,7 +419,7 @@ struct CollectionView: View {
                         var t = Transaction(); t.disablesAnimations = true
                         withTransaction(t) { filtriDa = PuntoFiltri(punto: CGPoint(x: f.midX, y: f.midY)) }
                     } label: {
-                        Label(etichettaFiltri, systemImage: "slider.horizontal.3")   // V96: di nuovo icona e scritta (come la V93)
+                        Text(etichettaFiltri)                                        // V97: solo la scritta (le icone si confondevano)
                     }
                     .buttonStyle(TastoNavStyle(attivo: store.filtri.attivi > 0))
                     .disabled(vuota)                                   // V95: con la collezione vuota il tasto è spento
@@ -425,7 +431,7 @@ struct CollectionView: View {
                 vistaPila.toggle()
                 stampaLista()
             } label: {
-                Label("View", systemImage: "line.3.horizontal")          // V96: di nuovo icona e scritta (come la V93)
+                Text("View")                                              // V97: solo la scritta
             }
             .buttonStyle(TastoNavStyle(attivo: false))
             .fixedSize()
@@ -443,7 +449,7 @@ struct CollectionView: View {
     private var larghezzaFiltri: CGFloat {
         let t = etichettaFiltri as NSString
         let w = t.size(withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold)]).width
-        return ceil(w) + 26 + 17 + 7
+        return ceil(w) + 26
     }
 
     /// V95: la collezione su Discogs non ha dischi (letta senza errori): Filtri e View spenti, con la scritta.
@@ -731,13 +737,19 @@ struct RigaCatalogoColl: View {
                 Text(risultato.title.replacingOccurrences(of: " - ", with: " – "))
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 Text(riga).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                // V97: se nessuno lo vende si scrive sotto (accanto al + non c'è spazio)
+                if prezzo != nil && prezzo?.da == nil {
+                    Text("Nessuno in vendita").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                }
                 if nella {
                     Text("In Collection ✓").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.money).lineLimit(1)
                 }
             }
             Spacer(minLength: 6)
-            Text(testoPrezzo).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
-                .lineLimit(1).fixedSize().monospacedDigit()
+            if prezzo?.da != nil || prezzo == nil {
+                Text(testoPrezzo).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
+                    .lineLimit(1).fixedSize().monospacedDigit()
+            }
             Button { Suoni.tocco(); aggiungi() } label: {
                 Group {
                     if lavoro { ProgressView().controlSize(.small).tint(Theme.accent) }
@@ -759,7 +771,7 @@ struct RigaCatalogoColl: View {
         }
     }
 
-    /// «90,00 €» (il prezzo più basso in vendita oggi), «—» se nessuno lo vende, «…» mentre si legge.
+    /// «90,00 €» (il prezzo più basso in vendita oggi), «…» mentre si legge (se nessuno lo vende lo dice la riga sotto).
     private var testoPrezzo: String {
         guard let p = prezzo else { return "…" }
         return p.da.map { soldiIT($0, p.valuta) } ?? "—"
