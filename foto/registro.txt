@@ -1,0 +1,13 @@
+SALTO iPhone 13 mini (iOS 26): simulatore iOS assente
+SALTO iPad Air 11-inch (iOS 26): simulatore iOS assente
+== iPhone 17 · iOS 27.2 (EC18B1A3-ACC0-4E9F-858B-75B22972383D)
+fatto: iPhone 17 · iOS 27.2
+SALTO iPhone 16 Pro Max (iOS 18): simulatore iOS assente
+SALTO iPhone 14 (iOS 26): simulatore iOS assente
+SALTO iPhone 16 Pro Max (iOS 26): simulatore iOS assente
+SALTO iPhone SE (3rd generation) (iOS 18): simulatore iOS assente
+== iPhone 17 Pro Max · iOS 27.2 (05AADE10-3132-4292-B3BA-0C62F1E5EB66)
+fatto: iPhone 17 Pro Max · iOS 27.2
+SALTO iPhone 17 Pro (iOS 26): simulatore iOS assente
+SALTO iPhone 13 mini (iOS 18): simulatore iOS assente
+SALTO iPhone 15 Pro (iOS 18): simulatore iOS assente
