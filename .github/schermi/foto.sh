@@ -1,7 +1,7 @@
 #!/bin/bash
 # Fotografa le schermate su ogni simulatore (3 alla volta).
 BID=it.vinylhustler.app
-APP=$(find dd/Build/Products -maxdepth 2 -name "VinylHustler.app" -path "*iphonesimulator*" | head -1)
+APP=$(find app dd/Build/Products -maxdepth 2 -name "VinylHustler.app" 2>/dev/null | head -1)
 echo "App: $APP"
 mkdir -p foto
 
@@ -61,14 +61,8 @@ fai() {
   xcrun simctl install "$U" "$APP" > "$dir/installa.txt" 2>&1; echo "installazione: $?" >> "$dir/installa.txt"
   xcrun simctl listapps "$U" 2>/dev/null | grep -c vinylhustler >> "$dir/installa.txt"
   for p in camera microphone photos; do xcrun simctl privacy "$U" grant $p $BID 2>/dev/null || true; done
-  # diagnosi: avvio senza vetrina, poi con vetrina e attesa lunga, più il registro dell'app
-  xcrun simctl launch "$U" $BID > "$dir/avvio.txt" 2>&1; sleep 15
-  xcrun simctl io "$U" screenshot "$dir/00-senza-vetrina.png" > /dev/null 2>&1
-  xcrun simctl terminate "$U" $BID 2>/dev/null; sleep 1
-  xcrun simctl launch "$U" $BID -vetrina -vetrinaSezione 6 >> "$dir/avvio.txt" 2>&1; sleep 25
-  xcrun simctl io "$U" screenshot "$dir/00-attesa-lunga.png" > /dev/null 2>&1
-  xcrun simctl spawn "$U" log show --last 2m --style compact --predicate 'process == "VinylHustler"' > "$dir/app-log.txt" 2>&1
-  for f in "$dir"/00-*.png; do sips -Z 1400 -s format jpeg -s formatOptions 75 "$f" --out "${f%.png}.jpg" > /dev/null 2>&1 && rm -f "$f"; done
+  # primo avvio a vuoto (il primo è molto più lento)
+  xcrun simctl launch "$U" $BID -vetrina -vetrinaSezione 6 > /dev/null 2>&1; sleep 30
   for s in "${SCATTI[@]}"; do
     local n="${s%%|*}" a="${s#*|}"
     xcrun simctl terminate "$U" $BID 2>/dev/null

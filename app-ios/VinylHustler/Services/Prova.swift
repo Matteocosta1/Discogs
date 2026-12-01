@@ -58,6 +58,7 @@ final class ProvaStore {
 
     /// Chiede al server lo stato della prova (la prima volta la fa partire). Senza rete vale l'ultimo stato saputo.
     func controlla(discogs: String) async {
+        if Vetrina.attiva { accessoApple = true; stato = .esente; return }
         guard let client = Backend.shared.client else {           // build senza Supabase (prove sul Mac): niente prova
             accessoApple = true
             stato = .esente
