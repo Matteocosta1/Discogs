@@ -216,7 +216,8 @@ final class VetrinaRete: URLProtocol {
     }
 
     static func risposta(_ url: URL, metodo: String) -> (Int, Data, String) {
-        let p = url.path
+        // anche le richieste partite prima di sapere il nome dell'account (/users//…)
+        let p = url.path.replacingOccurrences(of: "/users//", with: "/users/\(Vetrina.utente)/")
         let parti = p.split(separator: "/").map(String.init)
         let numero = parti.last.flatMap(Int.init)
 
