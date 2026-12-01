@@ -327,11 +327,11 @@ struct CercaView: View {
         }
     }
 
-    /// V97: fotocamera e carrello più piccoli (17 punti) e più distanti tra loro, perché non si tocchino insieme.
-    private var stileIcone: IconaBarraStyle { IconaBarraStyle(misura: 17, riquadro: 32) }
+    /// V97: fotocamera e carrello più piccoli (17 punti). V98: vicini come le icone di Inventario (riquadri da 30, 2 punti tra loro).
+    private var stileIcone: IconaBarraStyle { IconaBarraStyle(misura: 17, riquadro: 30) }
 
     private var strumenti: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 2) {
             Button { Suoni.camera(); scansiona = true } label: { Image(systemName: "camera") }      // V92: la macchina fotografica della barra (era nel mock-up dalla V91)
                 .buttonStyle(stileIcone)
                 .accessibilityLabel("Scansiona un disco")
