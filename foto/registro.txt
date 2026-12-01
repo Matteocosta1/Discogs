@@ -1,0 +1,16 @@
+== iPhone 13 mini · iOS 26.5 (F7CE30F2-1C12-4BDE-9A37-82169A6A1185)
+riprovo l'avvio di iPhone 13 mini (1)
+TEMPO SCADUTO (60 s): xcrun simctl status_bar F7CE30F2-1C12-4BDE-9A37-82169A6A1185 override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+TEMPO SCADUTO (60 s): xcrun simctl privacy F7CE30F2-1C12-4BDE-9A37-82169A6A1185 grant camera it.vinylhustler.app
+TEMPO SCADUTO (60 s): xcrun simctl privacy F7CE30F2-1C12-4BDE-9A37-82169A6A1185 grant microphone it.vinylhustler.app
+TEMPO SCADUTO (60 s): xcrun simctl privacy F7CE30F2-1C12-4BDE-9A37-82169A6A1185 grant photos it.vinylhustler.app
+avviata: iPhone 13 mini · iOS 26.5
+TEMPO SCADUTO (60 s): xcrun simctl terminate F7CE30F2-1C12-4BDE-9A37-82169A6A1185 it.vinylhustler.app
+== iPhone 14 · iOS 26.5 (8D39C087-F456-4182-A0AC-68D1CA6800B7)
+riprovo l'avvio di iPhone 14 (1)
+riprovo l'avvio di iPhone 14 (2)
+TEMPO SCADUTO (60 s): xcrun simctl status_bar 8D39C087-F456-4182-A0AC-68D1CA6800B7 override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+== iPhone 17 Pro · iOS 26.5 (4BB91AF2-AD68-4322-8852-1164045A40B7)
+riprovo l'avvio di iPhone 17 Pro (1)
+riprovo l'avvio di iPhone 17 Pro (2)
+TEMPO SCADUTO (60 s): xcrun simctl status_bar 4BB91AF2-AD68-4322-8852-1164045A40B7 override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
