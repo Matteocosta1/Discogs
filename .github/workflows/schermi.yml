@@ -22,17 +22,7 @@ jobs:
         include:
           - macchina: macos-15
             piano: |
-              18|iPhone SE (3rd generation)
-              18|iPhone 13 mini
               18|iPhone 15 Pro
-              18|iPhone 16 Pro Max
-          - macchina: macos-26
-            piano: |
-              26|iPhone 13 mini
-              26|iPhone 14
-              26|iPhone 17 Pro
-              26|iPhone 16 Pro Max
-              26|iPad Air 11-inch
     runs-on: ${{ matrix.macchina }}
     timeout-minutes: 60
     steps:

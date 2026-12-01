@@ -56,12 +56,19 @@ fai() {
   [ $ok = 1 ] || { echo "SALTO $vero iOS $ver: non si avvia"; xcrun simctl delete "$U"; return; }
   xcrun simctl status_bar "$U" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 2>/dev/null || true
-  xcrun simctl install "$U" "$APP"
-  for p in camera microphone photos; do xcrun simctl privacy "$U" grant $p $BID 2>/dev/null || true; done
   local dir="foto/iOS $ver/$vero"
   mkdir -p "$dir"
-  # primo avvio a vuoto (il primo è sempre più lento)
-  xcrun simctl launch "$U" $BID -vetrina -vetrinaSezione 6 > /dev/null; sleep 12
+  xcrun simctl install "$U" "$APP" > "$dir/installa.txt" 2>&1; echo "installazione: $?" >> "$dir/installa.txt"
+  xcrun simctl listapps "$U" 2>/dev/null | grep -c vinylhustler >> "$dir/installa.txt"
+  for p in camera microphone photos; do xcrun simctl privacy "$U" grant $p $BID 2>/dev/null || true; done
+  # diagnosi: avvio senza vetrina, poi con vetrina e attesa lunga, più il registro dell'app
+  xcrun simctl launch "$U" $BID > "$dir/avvio.txt" 2>&1; sleep 15
+  xcrun simctl io "$U" screenshot "$dir/00-senza-vetrina.png" > /dev/null 2>&1
+  xcrun simctl terminate "$U" $BID 2>/dev/null; sleep 1
+  xcrun simctl launch "$U" $BID -vetrina -vetrinaSezione 6 >> "$dir/avvio.txt" 2>&1; sleep 25
+  xcrun simctl io "$U" screenshot "$dir/00-attesa-lunga.png" > /dev/null 2>&1
+  xcrun simctl spawn "$U" log show --last 2m --style compact --predicate 'process == "VinylHustler"' > "$dir/app-log.txt" 2>&1
+  for f in "$dir"/00-*.png; do sips -Z 1400 -s format jpeg -s formatOptions 75 "$f" --out "${f%.png}.jpg" > /dev/null 2>&1 && rm -f "$f"; done
   for s in "${SCATTI[@]}"; do
     local n="${s%%|*}" a="${s#*|}"
     xcrun simctl terminate "$U" $BID 2>/dev/null
@@ -73,6 +80,8 @@ fai() {
   done
   local c; c=$(xcrun simctl get_app_container "$U" $BID data 2>/dev/null)
   [ -n "$c" ] && cp "$c/Documents/vetrina-log.txt" "$dir/rete.txt" 2>/dev/null
+  ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i vinyl > "$dir/crash-elenco.txt"
+  cp ~/Library/Logs/DiagnosticReports/VinylHustler* "$dir/" 2>/dev/null
   xcrun simctl shutdown "$U"
   xcrun simctl delete "$U"
   echo "fatto: $vero · iOS $ver"
