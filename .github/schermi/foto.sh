@@ -80,16 +80,19 @@ fai() {
 
 corsia() { for d in "$@"; do fai "${d%%|*}" "${d#*|}"; done; }
 
-# dopo gli scaricamenti il servizio dei simulatori si riavvia pulito
-xcrun simctl shutdown all 2>/dev/null
-killall -9 com.apple.CoreSimulator.CoreSimulatorService 2>/dev/null
-sleep 10
+# PIANO: una riga per simulatore, «versione|modello» (versione = 18, 26 o max)
+c1=(); c2=(); c3=(); n=0
+while IFS= read -r riga; do
+  [ -z "$riga" ] && continue
+  case $((n % 3)) in 0) c1+=("$riga") ;; 1) c2+=("$riga") ;; 2) c3+=("$riga") ;; esac
+  n=$((n + 1))
+done <<< "$PIANO"
 xcrun simctl list runtimes
-corsia "26|iPhone 13 mini" "26|iPad Air 11-inch" "max|iPhone 17" "18|iPhone 16 Pro Max" > corsia1.log 2>&1 &
+[ ${#c1[@]} -gt 0 ] && { corsia "${c1[@]}" > corsia1.log 2>&1 & }
 sleep 20
-corsia "26|iPhone 14" "26|iPhone 16 Pro Max" "18|iPhone SE (3rd generation)" "max|iPhone 17 Pro Max" > corsia2.log 2>&1 &
+[ ${#c2[@]} -gt 0 ] && { corsia "${c2[@]}" > corsia2.log 2>&1 & }
 sleep 20
-corsia "26|iPhone 17 Pro" "18|iPhone 13 mini" "18|iPhone 15 Pro" > corsia3.log 2>&1 &
+[ ${#c3[@]} -gt 0 ] && { corsia "${c3[@]}" > corsia3.log 2>&1 & }
 wait
-cat corsia1.log corsia2.log corsia3.log | tee foto/registro.txt
+cat corsia*.log | tee foto/registro.txt
 find foto -name "*.jpg" | wc -l

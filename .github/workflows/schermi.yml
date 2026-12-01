@@ -1,8 +1,9 @@
 name: Schermi
 
 # Controllo degli schermi: compila l'app per il simulatore e la fotografa (dati finti, modalità «-vetrina»)
-# su più iPhone e iPad, con iOS 18, iOS 26 e l'ultimo iOS. Parte solo dal ramo claude/controllo-schermi
-# con [schermi] nel commit, o a mano. Le foto vanno sul ramo claude/controllo-schermi-foto.
+# su più iPhone e iPad. iOS 18 su macos-15, iOS 26 su macos-26 (Xcode 26), l'ultimo iOS su xcode-27.
+# Parte solo dal ramo claude/controllo-schermi con [schermi] nel commit, o a mano.
+# Le foto vanno sui rami claude/controllo-schermi-foto-<macchina>.
 
 on:
   push:
@@ -15,43 +16,58 @@ permissions:
 jobs:
   schermi:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[schermi]')
-    runs-on: xcode-27
-    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - macchina: macos-15
+            piano: |
+              18|iPhone SE (3rd generation)
+              18|iPhone 13 mini
+              18|iPhone 15 Pro
+              18|iPhone 16 Pro Max
+          - macchina: macos-26
+            piano: |
+              26|iPhone 13 mini
+              26|iPhone 14
+              26|iPhone 17 Pro
+              26|iPhone 16 Pro Max
+              26|iPad Air 11-inch
+    runs-on: ${{ matrix.macchina }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      - name: Simulatori presenti
+      - name: Sceglie Xcode 26 e mostra i simulatori
         run: |
+          ls -d /Applications/Xcode*
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$X" ] && sudo xcode-select -s "$X/Contents/Developer"
           xcodebuild -version
           xcrun simctl list runtimes
-          xcrun simctl list devicetypes | grep -E "iPhone|iPad" || true
 
-      - name: Compila per il simulatore (e scarica i runtime che mancano)
+      - name: Compila per il simulatore
         run: |
           set -o pipefail
-          ( bash .github/schermi/runtime.sh > runtime.log 2>&1 ) &
-          RT=$!
-          esito=0
           xcodebuild -project app-ios/VinylHustler.xcodeproj -scheme VinylHustler -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath dd \
             CODE_SIGNING_ALLOWED=NO -skipPackagePluginValidation -skipMacroValidation build 2>&1 \
-            | tee build.log | grep -E "(error|warning): |BUILD (SUCCEEDED|FAILED)" || esito=1
-          wait $RT || true
-          echo "== runtime"; cat runtime.log
-          xcrun simctl list runtimes
-          exit $esito
+            | tee build.log | grep -E "(error|warning): |BUILD (SUCCEEDED|FAILED)"
 
       - name: Fotografa
+        env:
+          PIANO: ${{ matrix.piano }}
         run: bash .github/schermi/foto.sh
 
-      - name: Salva le foto sul ramo claude/controllo-schermi-foto
+      - name: Salva le foto
         if: always()
         run: |
-          cp build.log runtime.log foto/ 2>/dev/null || true
+          mkdir -p foto; cp build.log foto/ 2>/dev/null || true
           git config user.name "schermi"
           git config user.email "schermi@users.noreply.github.com"
-          git checkout --orphan claude/controllo-schermi-foto
+          B="claude/controllo-schermi-foto-${{ matrix.macchina }}"
+          git checkout --orphan "$B"
           git rm -r -q --cached .
           git add -f foto
-          git commit -q -m "Foto degli schermi (run ${{ github.run_id }})"
-          git push -f -q origin claude/controllo-schermi-foto
+          git commit -q -m "Foto degli schermi (${{ matrix.macchina }}, run ${{ github.run_id }})"
+          git push -f -q origin "$B"
