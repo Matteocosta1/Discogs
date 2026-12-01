@@ -1,0 +1,68 @@
+== iPhone 17 Pro Max · iOS 27.2 (8F367D8A-281B-4DB9-AED0-B4B2EB0C1AEF)
+TEMPO SCADUTO (60 s): xcrun simctl status_bar 8F367D8A-281B-4DB9-AED0-B4B2EB0C1AEF override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+avviata: iPhone 17 Pro Max · iOS 27.2
+  01-foto · iPhone 17 Pro Max
+  02-bozze · iPhone 17 Pro Max
+  03-inventario · iPhone 17 Pro Max
+  04-ordini · iPhone 17 Pro Max
+  05-cerca · iPhone 17 Pro Max
+  06-scheda · iPhone 17 Pro Max
+  07-versioni · iPhone 17 Pro Max
+  08-collection · iPhone 17 Pro Max
+  09-chat · iPhone 17 Pro Max
+  10-settings · iPhone 17 Pro Max
+fatto: iPhone 17 Pro Max · iOS 27.2
+== iPad Air 11-inch (M4) · iOS 27.2 (04A66252-2B65-45CF-9066-18F1F964927F)
+TEMPO SCADUTO (60 s): xcrun simctl status_bar 04A66252-2B65-45CF-9066-18F1F964927F override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+avviata: iPad Air 11-inch (M4) · iOS 27.2
+An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+Simulator device failed to launch it.vinylhustler.app.
+Underlying error (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+	The request to open "it.vinylhustler.app" failed.
+  01-foto · iPad Air 11-inch (M4)
+An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+Simulator device failed to launch it.vinylhustler.app.
+Underlying error (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+	The request to open "it.vinylhustler.app" failed.
+  02-bozze · iPad Air 11-inch (M4)
+An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+Simulator device failed to launch it.vinylhustler.app.
+Underlying error (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+	The request to open "it.vinylhustler.app" failed.
+  03-inventario · iPad Air 11-inch (M4)
+An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+Simulator device failed to launch it.vinylhustler.app.
+Underlying error (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+	The request to open "it.vinylhustler.app" failed.
+  04-ordini · iPad Air 11-inch (M4)
+An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+Simulator device failed to launch it.vinylhustler.app.
+Underlying error (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+	The request to open "it.vinylhustler.app" failed.
+  05-cerca · iPad Air 11-inch (M4)
+An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+Simulator device failed to launch it.vinylhustler.app.
+Underlying error (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+	The request to open "it.vinylhustler.app" failed.
+  06-scheda · iPad Air 11-inch (M4)
+An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+Simulator device failed to launch it.vinylhustler.app.
+Underlying error (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+	The request to open "it.vinylhustler.app" failed.
+  07-versioni · iPad Air 11-inch (M4)
+An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+Simulator device failed to launch it.vinylhustler.app.
+Underlying error (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+	The request to open "it.vinylhustler.app" failed.
+  08-collection · iPad Air 11-inch (M4)
+An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+Simulator device failed to launch it.vinylhustler.app.
+Underlying error (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+	The request to open "it.vinylhustler.app" failed.
+  09-chat · iPad Air 11-inch (M4)
+An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+Simulator device failed to launch it.vinylhustler.app.
+Underlying error (domain=FBSOpenApplicationServiceErrorDomain, code=4):
+	The request to open "it.vinylhustler.app" failed.
+  10-settings · iPad Air 11-inch (M4)
+fatto: iPad Air 11-inch (M4) · iOS 27.2

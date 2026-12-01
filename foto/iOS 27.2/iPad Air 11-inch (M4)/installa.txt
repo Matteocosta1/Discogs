@@ -1,0 +1,4 @@
+.github/schermi/foto.sh: line 8: 15842 Alarm clock: 14         perl -e 'alarm shift; exec @ARGV' "$t" "$@"
+TEMPO SCADUTO (300 s): xcrun simctl install 04A66252-2B65-45CF-9066-18F1F964927F app/VinylHustler.app
+installazione: 142
+0
