@@ -64,14 +64,14 @@ fai() {
   entro 60 xcrun simctl listapps "$U" 2>/dev/null | grep -c vinylhustler >> "$dir/installa.txt"
   for p in camera microphone photos; do entro 60 xcrun simctl privacy "$U" grant $p $BID 2>/dev/null || true; done
   # primo avvio a vuoto (il primo è molto più lento)
-  entro 120 xcrun simctl launch "$U" $BID -vetrina -vetrinaSezione 6 > /dev/null 2>&1; sleep 30
+  entro 120 xcrun simctl launch "$U" $BID -vetrina -vetrinaSezione 6 > /dev/null 2>&1; sleep 45
   echo "avviata: $vero · iOS $ver"
   for s in "${SCATTI[@]}"; do
     local n="${s%%|*}" a="${s#*|}"
     entro 60 xcrun simctl terminate "$U" $BID 2>/dev/null
     sleep 1
     entro 120 xcrun simctl launch "$U" $BID -vetrina $a > /dev/null
-    case $n in 06*|07*) sleep 12 ;; *) sleep 9 ;; esac
+    case $n in 06*|07*) sleep 16 ;; *) sleep 12 ;; esac
     entro 60 xcrun simctl io "$U" screenshot "$dir/$n.png" > /dev/null 2>&1
     echo "  $n · $vero"
     entro 60 sips -Z 1400 -s format jpeg -s formatOptions 75 "$dir/$n.png" --out "$dir/$n.jpg" > /dev/null 2>&1 && rm -f "$dir/$n.png"
@@ -91,7 +91,7 @@ corsia() { for d in "$@"; do fai "${d%%|*}" "${d#*|}"; done; }
 c1=(); c2=(); c3=(); n=0
 while IFS= read -r riga; do
   [ -z "$riga" ] && continue
-  case $((n % 3)) in 0) c1+=("$riga") ;; 1) c2+=("$riga") ;; 2) c3+=("$riga") ;; esac
+  case $((n % ${CORSIE:-3})) in 0) c1+=("$riga") ;; 1) c2+=("$riga") ;; 2) c3+=("$riga") ;; esac
   n=$((n + 1))
 done <<< "$PIANO"
 xcrun simctl list runtimes
