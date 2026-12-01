@@ -4,6 +4,8 @@ BID=it.vinylhustler.app
 APP=$(find app dd/Build/Products -maxdepth 2 -name "VinylHustler.app" 2>/dev/null | head -1)
 echo "App: $APP"
 mkdir -p foto
+# ogni comando del simulatore ha un tempo massimo (secondi), così niente resta appeso
+entro() { local t=$1; shift; perl -e 'alarm shift; exec @ARGV' "$t" "$@"; local e=$?; [ $e = 142 ] && echo "TEMPO SCADUTO ($t s): $*"; return $e; }
 
 runtime() {
   xcrun simctl list runtimes -j | python3 -c '
@@ -45,39 +47,41 @@ fai() {
   local m; m=$(modello "$nome")
   [ -z "$m" ] && { echo "SALTO $nome: modello assente"; return; }
   local T="${m%%|*}" vero="${m#*|}"
-  local U; U=$(xcrun simctl create "v-$vero-$ver" "$T" "$R" 2>&1) || { echo "SALTO $vero iOS $ver: $U"; return; }
+  local U; U=$(entro 120 xcrun simctl create "v-$vero-$ver" "$T" "$R" 2>&1) || { echo "SALTO $vero iOS $ver: $U"; return; }
   echo "== $vero · iOS $ver ($U)"
   local ok=0
   for t in 1 2 3; do
-    xcrun simctl boot "$U" 2>/dev/null
-    if xcrun simctl bootstatus "$U" -b > /dev/null 2>&1; then ok=1; break; fi
+    entro 180 xcrun simctl boot "$U" 2>/dev/null
+    if entro 400 xcrun simctl bootstatus "$U" -b > /dev/null 2>&1; then ok=1; break; fi
     echo "riprovo l'avvio di $vero ($t)"; sleep 15
   done
-  [ $ok = 1 ] || { echo "SALTO $vero iOS $ver: non si avvia"; xcrun simctl delete "$U"; return; }
-  xcrun simctl status_bar "$U" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+  [ $ok = 1 ] || { echo "SALTO $vero iOS $ver: non si avvia"; entro 60 xcrun simctl delete "$U"; return; }
+  entro 60 xcrun simctl status_bar "$U" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 2>/dev/null || true
   local dir="foto/iOS $ver/$vero"
   mkdir -p "$dir"
-  xcrun simctl install "$U" "$APP" > "$dir/installa.txt" 2>&1; echo "installazione: $?" >> "$dir/installa.txt"
-  xcrun simctl listapps "$U" 2>/dev/null | grep -c vinylhustler >> "$dir/installa.txt"
-  for p in camera microphone photos; do xcrun simctl privacy "$U" grant $p $BID 2>/dev/null || true; done
+  entro 300 xcrun simctl install "$U" "$APP" > "$dir/installa.txt" 2>&1; echo "installazione: $?" >> "$dir/installa.txt"
+  entro 60 xcrun simctl listapps "$U" 2>/dev/null | grep -c vinylhustler >> "$dir/installa.txt"
+  for p in camera microphone photos; do entro 60 xcrun simctl privacy "$U" grant $p $BID 2>/dev/null || true; done
   # primo avvio a vuoto (il primo è molto più lento)
-  xcrun simctl launch "$U" $BID -vetrina -vetrinaSezione 6 > /dev/null 2>&1; sleep 30
+  entro 120 xcrun simctl launch "$U" $BID -vetrina -vetrinaSezione 6 > /dev/null 2>&1; sleep 30
+  echo "avviata: $vero · iOS $ver"
   for s in "${SCATTI[@]}"; do
     local n="${s%%|*}" a="${s#*|}"
-    xcrun simctl terminate "$U" $BID 2>/dev/null
+    entro 60 xcrun simctl terminate "$U" $BID 2>/dev/null
     sleep 1
-    xcrun simctl launch "$U" $BID -vetrina $a > /dev/null
+    entro 120 xcrun simctl launch "$U" $BID -vetrina $a > /dev/null
     case $n in 06*|07*) sleep 12 ;; *) sleep 9 ;; esac
-    xcrun simctl io "$U" screenshot "$dir/$n.png" > /dev/null 2>&1
-    sips -Z 1400 -s format jpeg -s formatOptions 75 "$dir/$n.png" --out "$dir/$n.jpg" > /dev/null 2>&1 && rm -f "$dir/$n.png"
+    entro 60 xcrun simctl io "$U" screenshot "$dir/$n.png" > /dev/null 2>&1
+    echo "  $n · $vero"
+    entro 60 sips -Z 1400 -s format jpeg -s formatOptions 75 "$dir/$n.png" --out "$dir/$n.jpg" > /dev/null 2>&1 && rm -f "$dir/$n.png"
   done
-  local c; c=$(xcrun simctl get_app_container "$U" $BID data 2>/dev/null)
+  local c; c=$(entro 60 xcrun simctl get_app_container "$U" $BID data 2>/dev/null)
   [ -n "$c" ] && cp "$c/Documents/vetrina-log.txt" "$dir/rete.txt" 2>/dev/null
   ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i vinyl > "$dir/crash-elenco.txt"
   cp ~/Library/Logs/DiagnosticReports/VinylHustler* "$dir/" 2>/dev/null
-  xcrun simctl shutdown "$U"
-  xcrun simctl delete "$U"
+  entro 120 xcrun simctl shutdown "$U"
+  entro 120 xcrun simctl delete "$U"
   echo "fatto: $vero · iOS $ver"
 }
 
@@ -91,11 +95,11 @@ while IFS= read -r riga; do
   n=$((n + 1))
 done <<< "$PIANO"
 xcrun simctl list runtimes
-[ ${#c1[@]} -gt 0 ] && { corsia "${c1[@]}" > corsia1.log 2>&1 & }
+[ ${#c1[@]} -gt 0 ] && { corsia "${c1[@]}" 2>&1 | tee corsia1.log | sed -u "s/^/[1] /" & }
 sleep 20
-[ ${#c2[@]} -gt 0 ] && { corsia "${c2[@]}" > corsia2.log 2>&1 & }
+[ ${#c2[@]} -gt 0 ] && { corsia "${c2[@]}" 2>&1 | tee corsia2.log | sed -u "s/^/[2] /" & }
 sleep 20
-[ ${#c3[@]} -gt 0 ] && { corsia "${c3[@]}" > corsia3.log 2>&1 & }
+[ ${#c3[@]} -gt 0 ] && { corsia "${c3[@]}" 2>&1 | tee corsia3.log | sed -u "s/^/[3] /" & }
 wait
-cat corsia*.log | tee foto/registro.txt
+cat corsia*.log > foto/registro.txt
 find foto -name "*.jpg" | wc -l

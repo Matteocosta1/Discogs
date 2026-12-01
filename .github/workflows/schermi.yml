@@ -59,7 +59,7 @@ jobs:
               max|iPhone 17
               max|iPhone 17 Pro Max
     runs-on: ${{ matrix.macchina }}
-    timeout-minutes: 50
+    timeout-minutes: 48
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -71,6 +71,7 @@ jobs:
           xcodebuild -version
           xcrun simctl list runtimes
       - name: Fotografa
+        timeout-minutes: 38
         env:
           PIANO: ${{ matrix.piano }}
         run: bash .github/schermi/foto.sh
@@ -78,6 +79,7 @@ jobs:
         if: always()
         run: |
           mkdir -p foto
+          [ -f foto/registro.txt ] || cat corsia*.log > foto/registro.txt 2>/dev/null || true
           git config user.name "schermi"
           git config user.email "schermi@users.noreply.github.com"
           B="claude/controllo-schermi-foto-${{ matrix.macchina }}"
