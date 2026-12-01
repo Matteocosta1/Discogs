@@ -252,6 +252,14 @@ struct CercaView: View {
                 if Task.isCancelled { return }
                 await cerca(daCapo: true)
             }
+            .onChange(of: voci.count) { _, n in
+                guard Vetrina.attiva, n > 0, !Vetrina.foglioAperto, let f = Vetrina.foglio else { return }
+                Vetrina.foglioAperto = true
+                Task {
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    if f == "scheda" { scheda = voci.first } else if f == "versioni" { versioniDi = voci.first }
+                }
+            }
             .sheet(item: $scheda) { v in SchedaCerca(voce: v).environment(seller) }
             .sheet(item: $versioniDi) { v in VersioniSheet(voce: v).environment(seller) }
             .sheet(isPresented: $carrelloAperto) { CarrelloView { v in carrelloAperto = false; Task { try? await Task.sleep(for: .milliseconds(350)); scheda = v } }.environment(seller) }

@@ -780,6 +780,7 @@ enum OrderWatcher {
     private static let seenKey = "seenOrders"
 
     static func requestPermission() async {
+        guard !Vetrina.attiva else { return }
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
     }
 

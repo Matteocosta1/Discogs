@@ -1,0 +1,57 @@
+name: Schermi
+
+# Controllo degli schermi: compila l'app per il simulatore e la fotografa (dati finti, modalità «-vetrina»)
+# su più iPhone e iPad, con iOS 18, iOS 26 e l'ultimo iOS. Parte solo dal ramo claude/controllo-schermi
+# con [schermi] nel commit, o a mano. Le foto vanno sul ramo claude/controllo-schermi-foto.
+
+on:
+  push:
+    branches: [claude/controllo-schermi]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  schermi:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[schermi]')
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Simulatori presenti
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep -E "iPhone|iPad" || true
+
+      - name: Compila per il simulatore (e scarica i runtime che mancano)
+        run: |
+          set -o pipefail
+          ( bash .github/schermi/runtime.sh > runtime.log 2>&1 ) &
+          RT=$!
+          esito=0
+          xcodebuild -project app-ios/VinylHustler.xcodeproj -scheme VinylHustler -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO -skipPackagePluginValidation -skipMacroValidation build 2>&1 \
+            | tee build.log | grep -E "(error|warning): |BUILD (SUCCEEDED|FAILED)" || esito=1
+          wait $RT || true
+          echo "== runtime"; cat runtime.log
+          xcrun simctl list runtimes
+          exit $esito
+
+      - name: Fotografa
+        run: bash .github/schermi/foto.sh
+
+      - name: Salva le foto sul ramo claude/controllo-schermi-foto
+        if: always()
+        run: |
+          cp build.log runtime.log foto/ 2>/dev/null || true
+          git config user.name "schermi"
+          git config user.email "schermi@users.noreply.github.com"
+          git checkout --orphan claude/controllo-schermi-foto
+          git rm -r -q --cached .
+          git add -f foto
+          git commit -q -m "Foto degli schermi (run ${{ github.run_id }})"
+          git push -f -q origin claude/controllo-schermi-foto

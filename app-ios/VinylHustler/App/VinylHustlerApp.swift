@@ -10,6 +10,7 @@ struct VinylHustlerApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
+        Vetrina.avvia()
         OrderWatcher.register()
         Theme.configureUIKit()
         UNUserNotificationCenter.current().delegate = NotificheDelegate.shared     // V79: «Prezzo sceso» → Carrello
@@ -104,6 +105,7 @@ struct RootView: View {
                 tab = 0
             }
             if !(0...7).contains(tab) { tab = 0 }
+            if let s = Vetrina.sezione { tab = s }
         }
         .alert(seller.lastError ?? "", isPresented: Binding(get: { seller.lastError != nil },
                                                             set: { if !$0 { seller.lastError = nil } })) {}

@@ -136,6 +136,7 @@ enum CredentialStore {
     }
 
     static func load() -> DiscogsCredentials? {
+        if Vetrina.attiva { return Vetrina.credenziali }
         var item: CFTypeRef?
         let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrAccount: account, kSecReturnData: true]
         let status = SecItemCopyMatching(query as CFDictionary, &item)
