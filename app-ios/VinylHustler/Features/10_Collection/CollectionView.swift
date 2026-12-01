@@ -70,6 +70,10 @@ final class CollezioneStore {
     /// Il prezzo più basso visto, un punto al giorno per stampa (per la variazione degli ultimi 30 giorni).
     private var storia: [Int: [[Double]]] = [:]
     private var giroPaesi: Task<Void, Never>?
+    // V96 · il mercato di oggi (per Min · Medio · Max): i prezzi più bassi in vendita, letti in sottofondo
+    private var giroPrezzi: Task<Void, Never>?
+    private var idsPrezzi: Set<Int> = []
+    private(set) var mercatoLetto = false
 
     private static let chiavePaesi = "collezionePaesi"
     private static let chiaveStoria = "collezioneStoriaPrezzi"
@@ -114,6 +118,7 @@ final class CollezioneStore {
             }
             letta = true
             leggiPaesi(c)
+            leggiPrezzi(c, valuta: seller.currency)
         } catch {
             errore = "Non riesco a leggere la collezione: \(error.localizedDescription)"
         }
@@ -178,6 +183,32 @@ final class CollezioneStore {
             }
             salvaPaesi()
         }
+    }
+
+    /// V96 · Il prezzo più basso in vendita oggi di ogni stampa, uno alla volta in corsia bassa (dopo tutto il resto).
+    /// Quelli già letti in questa apertura dell'app non si rileggono.
+    private func leggiPrezzi(_ client: DiscogsClient, valuta: String) {
+        let ids = Set(dischi.map(\.releaseID))
+        if ids == idsPrezzi && (mercatoLetto || giroPrezzi != nil) { return }
+        giroPrezzi?.cancel()
+        idsPrezzi = ids
+        mercatoLetto = false
+        giroPrezzi = Task { @MainActor in
+            for id in ids {
+                if Task.isCancelled { return }
+                await PrezziCerca.shared.carica(id, client: client, valuta: valuta)
+            }
+            mercatoLetto = true
+            giroPrezzi = nil
+        }
+    }
+
+    /// V96 · Il mercato di oggi: la somma dei prezzi più bassi in vendita adesso, uno per ogni copia della collezione
+    /// (le stampe che oggi nessuno vende non contano). Pronto quando tutti i prezzi sono stati letti.
+    var mercato: Double? {
+        guard mercatoLetto else { return nil }
+        let t = dischi.compactMap { PrezziCerca.shared.prezzo($0.releaseID)?.da }.reduce(0, +)
+        return t > 0 ? t : nil
     }
 
     /// Quanti paesi sono già noti (per «PAESE · 120 DI 300» mentre si leggono).
@@ -328,7 +359,12 @@ struct CollectionView: View {
             .presentationBackground(.clear)
         }
         .task(id: visibile) {
-            guard visibile else { return }
+            // V96: uscendo dalla sezione il disco aperto si chiude (al ritorno la pagina riparte pulita)
+            guard visibile else {
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { alzato = nil }
+                return
+            }
             if store.letta { stampaLista() }
             await store.carica(seller)
             if stampaT == nil { stampaLista() }
@@ -377,23 +413,22 @@ struct CollectionView: View {
                         var t = Transaction(); t.disablesAnimations = true
                         withTransaction(t) { filtriDa = PuntoFiltri(punto: CGPoint(x: f.midX, y: f.midY)) }
                     } label: {
-                        Image(systemName: "slider.horizontal.3")          // V94: solo l'icona (tolta la scritta «Filtri»)
+                        Label(etichettaFiltri, systemImage: "slider.horizontal.3")   // V96: di nuovo icona e scritta (come la V93)
                     }
                     .buttonStyle(TastoNavStyle(attivo: store.filtri.attivi > 0))
-                    .accessibilityLabel(store.filtri.attivi > 0 ? "Filtri: \(store.lista.count) di \(store.dischi.count)" : "Filtri")
                     .disabled(vuota)                                   // V95: con la collezione vuota il tasto è spento
                 }
-                .frame(width: 44, height: 34)
+                .frame(width: larghezzaFiltri, height: 34)
             }
             Button {
                 Suoni.tocco()
                 vistaPila.toggle()
                 stampaLista()
             } label: {
-                Image(systemName: "line.3.horizontal")                   // V94: solo l'icona (tolta la scritta «View»)
+                Label("View", systemImage: "line.3.horizontal")          // V96: di nuovo icona e scritta (come la V93)
             }
             .buttonStyle(TastoNavStyle(attivo: false))
-            .frame(width: 44, height: 34)
+            .fixedSize()
             .accessibilityLabel(vistaPila ? "Lista" : "Pila")
             .disabled(vuota)
             Spacer()
@@ -401,14 +436,37 @@ struct CollectionView: View {
         .frame(height: 34)
     }
 
+    private var etichettaFiltri: String {
+        store.filtri.attivi > 0 ? "Filtri · \(store.lista.count) di \(store.dischi.count)" : "Filtri"
+    }
+
+    private var larghezzaFiltri: CGFloat {
+        let t = etichettaFiltri as NSString
+        let w = t.size(withAttributes: [.font: UIFont.systemFont(ofSize: 15, weight: .semibold)]).width
+        return ceil(w) + 26 + 17 + 7
+    }
+
     /// V95: la collezione su Discogs non ha dischi (letta senza errori): Filtri e View spenti, con la scritta.
     private var vuota: Bool { store.letta && store.dischi.isEmpty }
 
     /// Min · Medio · Max: tre riquadri separati, i numeri tutti della stessa grandezza.
+    /// V96: realistici, «venduto + mercato di oggi»: il mediano venduto (Discogs), il mercato di oggi (la somma dei prezzi
+    /// più bassi in vendita adesso) e il massimo venduto (Discogs), in ordine dal più basso al più alto. Il minimo venduto
+    /// di Discogs (copie vecchie o rovinate) non si usa più. Finché il mercato si legge, al centro «…».
+    private var valoriRiquadri: [Double?] {
+        let v = store.valore, m = store.mercato
+        switch (v, m) {
+        case let (v?, m?): return [v.medio, m, v.massimo].sorted().map { Optional($0) }
+        case let (v?, nil): return [v.medio, nil, v.massimo]
+        case let (nil, m?): return [nil, m, nil]
+        default: return [nil, nil, nil]
+        }
+    }
+
     private var riquadri: some View {
         GeometryReader { g in
-            let v = store.valore
-            let testi = [v?.minimo, v?.medio, v?.massimo].map { $0.map { soldiIT($0, seller.currency) } ?? "—" }
+            let attesa = store.valore != nil && store.mercato == nil && !store.mercatoLetto
+            let testi = valoriRiquadri.enumerated().map { i, x in x.map { soldiIT($0, seller.currency) } ?? (i == 1 && attesa ? "…" : "—") }
             let spazio = (g.size.width - 16) / 3 - 12
             let piu = testi.map { ($0 as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 18, weight: .bold)]).width }.max() ?? 1
             let corpo = max(12, min(18, 18 * spazio / max(1, piu)))
@@ -491,8 +549,9 @@ struct CollectionView: View {
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(catalogo.enumerated()), id: \.element.id) { i, r in
-                            RigaCatalogoColl(risultato: r, prima: i == 0, nella: nellaCollezione.contains(r.id),
+                            RigaCatalogoColl(risultato: r, prezzo: prezzi.prezzo(r.id), prima: i == 0, nella: nellaCollezione.contains(r.id),
                                              lavoro: aggiungo.contains(r.id)) { Task { await aggiungi(r) } }
+                                .task { await prezzi.carica(r.id, client: seller.client, valuta: seller.currency) }
                         }
                     }
                     .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -655,8 +714,10 @@ struct RigaColl: View {
 }
 
 /// V95 · Un disco del catalogo Discogs nella ricerca di Collection: solo «Add to Collection» (o «In Collection ✓»).
+/// V96: il tondo + come in Cerca, con accanto il prezzo più basso in vendita (lo stesso valore dei dischi della collezione).
 struct RigaCatalogoColl: View {
     let risultato: SearchResult
+    let prezzo: PrezzoCerca?
     let prima: Bool
     let nella: Bool
     let lavoro: Bool
@@ -670,24 +731,38 @@ struct RigaCatalogoColl: View {
                 Text(risultato.title.replacingOccurrences(of: " - ", with: " – "))
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 Text(riga).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                if nella {
+                    Text("In Collection ✓").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.money).lineLimit(1)
+                }
             }
             Spacer(minLength: 6)
-            if nella {
-                Text("In Collection ✓").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.money)
-                    .lineLimit(1).fixedSize()
-            } else {
-                Button { Suoni.tocco(); aggiungi() } label: {
-                    Text(lavoro ? "…" : "Add").font(.system(size: 13, weight: .bold))
+            Text(testoPrezzo).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
+                .lineLimit(1).fixedSize().monospacedDigit()
+            Button { Suoni.tocco(); aggiungi() } label: {
+                Group {
+                    if lavoro { ProgressView().controlSize(.small).tint(Theme.accent) }
+                    else { Image(systemName: nella ? "checkmark" : "plus").font(.system(size: 14, weight: .bold)) }
                 }
-                .buttonStyle(TastoPiccoloStyle())
-                .disabled(lavoro)
-                .accessibilityLabel("Add to Collection")
+                .foregroundStyle(nella ? Color.black : Theme.accent)
+                .frame(width: 36, height: 36)
+                .background(nella ? Theme.accent : Color.clear, in: Circle())
+                .overlay(Circle().stroke(Theme.accent.opacity(nella ? 0 : 0.4), lineWidth: 1))
+                .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .disabled(lavoro || nella)
+            .accessibilityLabel(nella ? "In Collection" : "Add to Collection")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .overlay(alignment: .top) {
             if !prima { Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 78) }
         }
+    }
+
+    /// «90,00 €» (il prezzo più basso in vendita oggi), «—» se nessuno lo vende, «…» mentre si legge.
+    private var testoPrezzo: String {
+        guard let p = prezzo else { return "…" }
+        return p.da.map { soldiIT($0, p.valuta) } ?? "—"
     }
 
     /// «1979 · Vinyl, LP · Harvest»

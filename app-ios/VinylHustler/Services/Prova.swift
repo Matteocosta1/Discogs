@@ -366,6 +366,53 @@ struct ProvaScadutaView: View {
     }
 }
 
+// MARK: - V96 · Scrivi un feedback (Settings, per tutti)
+
+struct ScriviFeedback: View {
+    @State private var testo = ""
+    @State private var invio = false
+    @State private var inviato = false
+    private let prova = ProvaStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if inviato {
+                Text("Grazie! Il tuo feedback è arrivato.").font(.system(size: 15)).foregroundStyle(Theme.accent)
+                Button("Scrivine un altro") { Suoni.tocco(); testo = ""; withAnimation(.easeOut(duration: 0.25)) { inviato = false } }
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
+            } else {
+                ZStack(alignment: .topLeading) {
+                    if testo.isEmpty {
+                        Text("Cosa ti piace, cosa no, cosa manca…")
+                            .font(.system(size: 15)).foregroundStyle(Theme.muted)
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .allowsHitTesting(false)
+                    }
+                    TextEditor(text: $testo)
+                        .font(.system(size: 15))
+                        .scrollContentBackground(.hidden)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                }
+                .frame(minHeight: 96)
+                .background(Color.black, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.accent.opacity(0.35), lineWidth: 1))
+                Button(invio ? "Invio…" : "Invia") {
+                    Task {
+                        invio = true
+                        let ok = await prova.invia(testo.trimmingCharacters(in: .whitespacesAndNewlines))
+                        invio = false
+                        if ok { Suoni.tocco(); withAnimation(.easeOut(duration: 0.25)) { inviato = true } }
+                    }
+                }
+                .buttonStyle(TastoBordoStyle())
+                .disabled(invio || testo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if let e = prova.errore { Text(e).font(.system(size: 12)).foregroundStyle(Theme.warn) }
+            }
+        }
+        .padding(.vertical, 12)
+    }
+}
+
 // MARK: - Settings: Prova (artisti) · Prove e Feedback (solo Alessandro e Matteo)
 
 struct ProvaSettings: View {
@@ -382,12 +429,20 @@ struct ProvaSettings: View {
             } piede: {
                 Text("Vinyl Hustler si prova gratis per 2 giorni. Il conto parte dalla prima volta che sei entrato con il tuo account Discogs.")
             }
+            feedbackPerTutti
         default:
             if prova.admin {
                 prove
                 elencoFeedback
+            } else {
+                feedbackPerTutti
             }
         }
+    }
+
+    /// V96 · Feedback per chi usa l'app, in qualsiasi momento (non solo a prova scaduta): arriva a voi due.
+    private var feedbackPerTutti: some View {
+        GruppoJarvis("Feedback") { ScriviFeedback() } piede: { EmptyView() }
     }
 
     private var prove: some View {

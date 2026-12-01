@@ -42,6 +42,8 @@ struct SchedaCerca: View {
     @State private var lavoro = false
     @State private var ascolta: BersaglioAscolto?
     @State private var copie = false                // V83: COPIE · N, la pagina di Discogs con tutte le copie in vendita
+    @State private var condividi: DiscoColl?         // V96: Condividi, come in Collection (anche nella Chat di Vinyl Hustler)
+    @State private var mandaInChat: DiscoColl?
     /// V91 · l'artista o l'etichetta toccati: la loro pagina (uguale per tutti e due).
     @State private var pagina: ArtistaTrovato?
     /// V93 · Sell a Copy: il disco nuovo da mettere in vendita (si apre la scheda annuncio, come dopo uno scatto in Foto).
@@ -67,6 +69,13 @@ struct SchedaCerca: View {
         return [anno, release?.country ?? voce.paese, release?.formats?.first.map { f in ([f.name ?? ""] + (f.descriptions ?? []).prefix(2)).filter { !$0.isEmpty }.joined(separator: ", ") } ?? voce.formato]
             .filter { !$0.isEmpty }.joined(separator: " · ")
     }
+    /// V96 · Il disco della scheda per il foglio Condividi (lo stesso di Collection: nome e link alla pagina Discogs).
+    private var discoDaCondividere: DiscoColl {
+        DiscoColl(id: id, releaseID: id, cartellaID: 0, cartella: "", artista: artista, titolo: titolo,
+                  anno: release?.year, formato: voce.formato, etichetta: nomeEtichetta, genere: voce.genere, stile: "",
+                  copertina: copertina, miniatura: voce.miniatura, aggiunto: nil, condizione: "")
+    }
+
     private var nomeEtichetta: String { ArtistaTrovato.pulito(release?.labels?.first?.name ?? voce.etichetta) }
     /// V91 · l'artista e l'etichetta della stampa, da toccare (non «Various» né «Not On Label»: non hanno una pagina vera).
     private var paginaArtista: ArtistaTrovato? {
@@ -137,7 +146,8 @@ struct SchedaCerca: View {
                         .buttonStyle(.plain)
                         .disabled(lavoroColl)
                     }
-                    HStack(spacing: 8) {
+                    // V96: sei riquadri uguali su due righe; sotto Ascolta · For Sale · Condividi
+                    HStack(spacing: 6) {
                         GeometryReader { g in
                             Button {
                                 let f = g.frame(in: .global)
@@ -152,6 +162,10 @@ struct SchedaCerca: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Apre tutte le copie in vendita")
+                        Button { Suoni.tocco(); condividi = discoDaCondividere } label: {
+                            tastoBordo("Condividi", acceso: false)
+                        }
+                        .buttonStyle(.plain)
                     }
                     if !versioni.isEmpty {
                         Text("VERSIONI · \(versioni.count)").font(Theme.mono(10, .bold)).tracking(2).foregroundStyle(Theme.glow)
@@ -185,6 +199,13 @@ struct SchedaCerca: View {
                 Button("Togli una copia", role: .destructive) { Task { await togliColl() } }
             }
             .finestraAscolto($ascolta, seller: seller)
+            .sheet(item: $condividi) { d in
+                FoglioCondividi(disco: d) { mandaInChat = d }
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $mandaInChat) { d in
+                ScegliChat(disco: d) { _ in Suoni.fatto(); UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            }
             .sheet(isPresented: $copie) {
                 CopieView(releaseID: id, quante: prezzi.prezzo(id)?.inVendita, nome: nome)
             }
@@ -490,6 +511,7 @@ struct ScavaView: View {
     /// Il disco fermo al centro: quello che suona (cambia quando una copertina si ferma, non mentre scorrono).
     @State private var pos = 0
     @State private var scheda: VoceCerca?
+    @State private var versioniDi: VoceCerca?            // V96: il carrello apre VERSIONI (si sceglie la stampa)
     // V86 · il Cover Flow (come la tab PAGINE di JARVIS): `off` è la copertina al centro (anche a metà fra due)
     @State private var off: Double = 0
     @State private var corsa: CorsaFlusso?
@@ -602,6 +624,7 @@ struct ScavaView: View {
             ascolto.metti(ascolto.indice)
         }
         .sheet(item: $scheda) { v in SchedaCerca(voce: v).environment(seller) }
+        .sheet(item: $versioniDi) { v in VersioniSheet(voce: v).environment(seller) }
         .finestraAscolto($tracce, seller: seller)
     }
 
@@ -799,6 +822,14 @@ struct ScavaView: View {
         let k = indice(offAdesso(Date()))
         guard voci.indices.contains(k) else { return }
         let v = voci[k]
+        // V96: con più stampe si sceglie quale in VERSIONI (la copertina resta al suo posto)
+        if v.masterID != nil {
+            Suoni.tocco()
+            withAnimation(.spring(duration: 0.26, bounce: 0.35)) { alzata = 0 }
+            Task { @MainActor in try? await Task.sleep(for: .milliseconds(270)); if alzata == 0 { cartaSu = nil } }
+            versioniDi = v
+            return
+        }
         if !carrello.contiene(v.id) {
             carrello.metti(v, prezzo: prezzi.prezzo(v.id), valuta: seller.currency)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()

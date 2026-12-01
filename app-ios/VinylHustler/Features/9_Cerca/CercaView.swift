@@ -162,6 +162,7 @@ struct CercaView: View {
     @State private var errore: String?
     @State private var cercaT = Date()
     @State private var scheda: VoceCerca?
+    @State private var versioniDi: VoceCerca?            // V96: il + apre VERSIONI
     @State private var carrelloAperto = false
     @State private var scansiona = false
     @State private var digging: PartenzaDigging?       // V85: Scava si chiama Digging ed è il tasto lungo sopra la lista
@@ -252,6 +253,7 @@ struct CercaView: View {
                 await cerca(daCapo: true)
             }
             .sheet(item: $scheda) { v in SchedaCerca(voce: v).environment(seller) }
+            .sheet(item: $versioniDi) { v in VersioniSheet(voce: v).environment(seller) }
             .sheet(isPresented: $carrelloAperto) { CarrelloView { v in carrelloAperto = false; Task { try? await Task.sleep(for: .milliseconds(350)); scheda = v } }.environment(seller) }
             .fullScreenCover(isPresented: $scansiona) {
                 ScansionaView { v in scansiona = false; Task { try? await Task.sleep(for: .milliseconds(350)); scheda = v } }.environment(seller)
@@ -345,7 +347,9 @@ struct CercaView: View {
         .accessibilityLabel(carrello.voci.isEmpty ? "Carrello" : "Carrello, \(carrello.voci.count) dischi")
     }
 
+    /// V96: con più stampe si sceglie quale in VERSIONI; con una sola va subito nel carrello (o se ne esce).
     private func mettiNelCarrello(_ v: VoceCerca) {
+        if v.masterID != nil { Suoni.tocco(); versioniDi = v; return }
         if carrello.contiene(v.id) { carrello.togli(v.id); Suoni.svuota() }
         else { carrello.metti(v, prezzo: prezzi.prezzo(v.id), valuta: seller.currency); Suoni.tocco(); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     }

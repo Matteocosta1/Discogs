@@ -11,6 +11,7 @@ struct ConsoleView: View {
     @Query private var discs: [Disc]
     @State private var apiUsed = 0
     @State private var info: InfoTopic?                  // V93: la «i» accanto a SETTINGS
+    @State private var web: PaginaWeb?                   // V96: Account e Vacanza aprono Discogs dentro l'app
     @State private var aiSignedIn = false
     @State private var stampaDa = Date.distantPast
     @State private var stampaFinita = true
@@ -84,6 +85,8 @@ struct ConsoleView: View {
             .senzaTitolo("Settings")
             .titoloSezione("Settings") { info = .settings }      // V93: il nome in alto con la «i»
             .sheet(item: $info) { InfoSheet(topic: $0) }
+            // V96: chiusa la pagina di Discogs si rilegge l'account (se il nome è cambiato, l'app usa quello nuovo)
+            .sheet(item: $web, onDismiss: { Task { await seller.refreshAccount() } }) { PaginaWebView(pagina: $0) }
             .onReceive(timer) { _ in Task { apiUsed = await seller.apiUsedLastMinute() } }
             .task { aiSignedIn = await Backend.shared.accessToken() != nil }
             .onAppear {
@@ -116,7 +119,20 @@ struct ConsoleView: View {
             TextField("come ti chiami", text: $userName).multilineTextAlignment(.trailing)
                 .font(Theme.mono(13)).foregroundStyle(Theme.glow)
         }
-        RigaJarvis { Text("Account Discogs"); Spacer(); valore(seller.username.isEmpty ? "—" : seller.username) }
+        // V96: toccando la riga si aprono, dentro l'app, le impostazioni dell'account su Discogs (per cambiare il nome)
+        Button {
+            Suoni.tocco()
+            web = PaginaWeb(url: URL(string: "https://www.discogs.com/settings/user")!)
+        } label: {
+            RigaJarvis {
+                Text("Account Discogs")
+                Spacer()
+                valore(seller.username.isEmpty ? "—" : seller.username)
+                Text("↗").fontWeight(.semibold).foregroundStyle(Theme.accent)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
         RigaJarvis {
             Text("Valuta")
             Spacer()
@@ -137,10 +153,13 @@ struct ConsoleView: View {
         RigaJarvis {
             Text("Vacanza")
             Spacer()
-            Link("Discogs ↗", destination: URL(string: "https://www.discogs.com/sell/manage")!)
-                .fontWeight(.semibold)
-                .foregroundStyle(Theme.accent)
-                .simultaneousGesture(TapGesture().onEnded { Suoni.tocco() })
+            // V96: dentro l'app, nel riquadro di Discogs (prima: Safari)
+            Button("Discogs ↗") {
+                Suoni.tocco()
+                web = PaginaWeb(url: URL(string: "https://www.discogs.com/sell/manage")!)
+            }
+            .fontWeight(.semibold)
+            .foregroundStyle(Theme.accent)
         }
         RigaJarvis(ultima: true) {
             Button("Cambia account Discogs", role: .destructive) { Suoni.tocco(); seller.logout() }

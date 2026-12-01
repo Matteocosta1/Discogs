@@ -321,6 +321,7 @@ struct ArtistaView: View {
     @State private var dal = ""
     @State private var al = ""
     @State private var scheda: VoceCerca?
+    @State private var versioniDi: VoceCerca?            // V96: il + apre VERSIONI
     @State private var digging: PartenzaDigging?
     @State private var ascolta: BersaglioAscolto?
     private let carrello = Carrello.shared
@@ -389,6 +390,7 @@ struct ArtistaView: View {
                 }
             }
             .task { await carica() }
+            .sheet(item: $versioniDi) { v in VersioniSheet(voce: v).environment(seller) }
             .sheet(item: $scheda) { v in SchedaCerca(voce: v).environment(seller) }
             .fullScreenCover(item: $digging) { d in
                 ScavaView(voci: d.voci, totale: d.totale, sorgente: d.sorgente).environment(seller)
@@ -444,7 +446,9 @@ struct ArtistaView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// V96: con più stampe si sceglie quale in VERSIONI; con una sola va subito nel carrello (o se ne esce).
     private func mettiNelCarrello(_ v: VoceCerca) {
+        if v.masterID != nil { Suoni.tocco(); versioniDi = v; return }
         if carrello.contiene(v.id) { carrello.togli(v.id); Suoni.svuota() }
         else { carrello.metti(v, prezzo: prezzi.prezzo(v.id), valuta: seller.currency); Suoni.tocco(); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     }

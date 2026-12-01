@@ -61,6 +61,8 @@ struct CopieView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var scelta: CopiaScelta?
     @State private var carico = true
+    @State private var pronta = false               // V96: la pagina si mostra quando ha finito di caricare (niente lampo bianco)
+    @State private var indirizzo = ""               // V96: l'indirizzo segue la pagina
 
     struct CopiaScelta: Identifiable { let id: Int }
 
@@ -71,15 +73,16 @@ struct CopieView: View {
             VStack(spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "lock.fill").font(.system(size: 10, weight: .semibold))
-                    Text("discogs.com/sell/release/\(String(releaseID))").lineLimit(1)
+                    Text(indirizzo.isEmpty ? "discogs.com/sell/release/\(String(releaseID))" : indirizzo).lineLimit(1).truncationMode(.middle)
                 }
                 .font(.system(size: 12)).foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity).frame(height: 30)
                 .background(Theme.panelHigh, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                PaginaDiscogs(url: url, carico: $carico) { id in
+                PaginaDiscogs(url: url, carico: $carico, pronta: $pronta, indirizzo: $indirizzo) { id in
                     Suoni.tocco()
                     scelta = CopiaScelta(id: id)
                 }
+                .opacity(pronta ? 1 : 0)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { if carico { ProgressView().tint(Theme.accent) } }
             }
@@ -106,13 +109,14 @@ struct CopieView: View {
 private struct PaginaDiscogs: UIViewRepresentable {
     let url: URL
     @Binding var carico: Bool
+    @Binding var pronta: Bool
+    @Binding var indirizzo: String
     let scegli: (Int) -> Void
 
-    func makeCoordinator() -> Ponte { Ponte(scegli: scegli, carico: $carico) }
+    func makeCoordinator() -> Ponte { Ponte(scegli: scegli, carico: $carico, pronta: $pronta, indirizzo: $indirizzo) }
 
     func makeUIView(context: Context) -> WKWebView {
-        let conf = WKWebViewConfiguration()
-        conf.websiteDataStore = .default()          // resta l'accesso a Discogs (carrello di Discogs, preferenze)
+        let conf = WebDiscogs.configurazione()      // resta l'accesso a Discogs (carrello di Discogs, preferenze); come Safari
         let tocco = """
         document.addEventListener('click', function (e) {
           var a = e.target && e.target.closest ? e.target.closest('a[href*="/sell/item/"]') : null;
@@ -124,9 +128,7 @@ private struct PaginaDiscogs: UIViewRepresentable {
         conf.userContentController.addUserScript(WKUserScript(source: tocco, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         conf.userContentController.add(context.coordinator, name: "copia")
         let w = WKWebView(frame: .zero, configuration: conf)
-        w.allowsBackForwardNavigationGestures = true
-        w.isOpaque = false
-        w.backgroundColor = .black
+        WebDiscogs.prepara(w)
         context.coordinator.osserva(w)
         w.load(URLRequest(url: url))
         return w
@@ -143,24 +145,35 @@ private struct PaginaDiscogs: UIViewRepresentable {
     final class Ponte: NSObject, WKScriptMessageHandler {
         let scegli: (Int) -> Void
         let carico: Binding<Bool>
+        let pronta: Binding<Bool>
+        let indirizzo: Binding<String>
         var osservatori: [NSKeyValueObservation] = []
-        init(scegli: @escaping (Int) -> Void, carico: Binding<Bool>) {
+        init(scegli: @escaping (Int) -> Void, carico: Binding<Bool>, pronta: Binding<Bool>, indirizzo: Binding<String>) {
             self.scegli = scegli
             self.carico = carico
+            self.pronta = pronta
+            self.indirizzo = indirizzo
         }
 
-        /// Caricamento (la rotellina) e indirizzo: se la pagina va da sola su una copia, si torna alla lista e si apre la scheda.
+        /// Caricamento (la rotellina), prima pagina pronta e indirizzo: se la pagina va da sola su una copia,
+        /// si torna alla lista e si apre la scheda.
         func osserva(_ w: WKWebView) {
-            let c = carico, s = scegli
+            let c = carico, p = pronta, ind = indirizzo, s = scegli
             osservatori = [
                 w.observe(\.isLoading, options: [.new]) { web, _ in
-                    Task { @MainActor in c.wrappedValue = web.isLoading }
+                    Task { @MainActor in
+                        c.wrappedValue = web.isLoading
+                        if !web.isLoading { p.wrappedValue = true }
+                    }
                 },
                 w.observe(\.url, options: [.new]) { web, _ in
                     Task { @MainActor in
-                        guard let id = idCopia(web.url) else { return }
-                        if web.canGoBack { web.goBack() }
-                        s(id)
+                        if let id = idCopia(web.url) {
+                            if web.canGoBack { web.goBack() }
+                            s(id)
+                            return
+                        }
+                        if let u = web.url { ind.wrappedValue = WebDiscogs.indirizzo(u) }
                     }
                 },
             ]
@@ -190,18 +203,21 @@ struct PaginaWebView: View {
     let pagina: PaginaWeb
     @Environment(\.dismiss) private var dismiss
     @State private var carico = true
+    @State private var pronta = false               // V96: come le COPIE
+    @State private var indirizzo = ""
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "lock.fill").font(.system(size: 10, weight: .semibold))
-                    Text(pagina.indirizzo).lineLimit(1)
+                    Text(indirizzo.isEmpty ? pagina.indirizzo : indirizzo).lineLimit(1).truncationMode(.middle)
                 }
                 .font(.system(size: 12)).foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity).frame(height: 30)
                 .background(Theme.panelHigh, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                WebSemplice(url: pagina.url, carico: $carico)
+                WebSemplice(url: pagina.url, carico: $carico, pronta: $pronta, indirizzo: $indirizzo)
+                    .opacity(pronta ? 1 : 0)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay { if carico { ProgressView().tint(Theme.accent) } }
             }
@@ -225,20 +241,26 @@ struct PaginaWebView: View {
 private struct WebSemplice: UIViewRepresentable {
     let url: URL
     @Binding var carico: Bool
+    @Binding var pronta: Bool
+    @Binding var indirizzo: String
 
-    func makeCoordinator() -> Ponte { Ponte(carico: $carico) }
+    func makeCoordinator() -> Ponte { Ponte() }
 
     func makeUIView(context: Context) -> WKWebView {
-        let conf = WKWebViewConfiguration()
-        conf.websiteDataStore = .default()
-        let w = WKWebView(frame: .zero, configuration: conf)
-        w.allowsBackForwardNavigationGestures = true
-        w.isOpaque = false
-        w.backgroundColor = .black
-        let c = $carico
-        context.coordinator.osservatore = w.observe(\.isLoading, options: [.new]) { web, _ in
-            Task { @MainActor in c.wrappedValue = web.isLoading }
-        }
+        let w = WKWebView(frame: .zero, configuration: WebDiscogs.configurazione())
+        WebDiscogs.prepara(w)
+        let c = $carico, p = $pronta, ind = $indirizzo
+        context.coordinator.osservatori = [
+            w.observe(\.isLoading, options: [.new]) { web, _ in
+                Task { @MainActor in
+                    c.wrappedValue = web.isLoading
+                    if !web.isLoading { p.wrappedValue = true }
+                }
+            },
+            w.observe(\.url, options: [.new]) { web, _ in
+                Task { @MainActor in if let u = web.url { ind.wrappedValue = WebDiscogs.indirizzo(u) } }
+            },
+        ]
         w.load(URLRequest(url: url))
         return w
     }
@@ -246,14 +268,41 @@ private struct WebSemplice: UIViewRepresentable {
     func updateUIView(_ w: WKWebView, context: Context) {}
 
     static func dismantleUIView(_ w: WKWebView, coordinator: Ponte) {
-        coordinator.osservatore = nil
+        coordinator.osservatori.removeAll()
         w.stopLoading()
     }
 
     final class Ponte {
-        let carico: Binding<Bool>
-        var osservatore: NSKeyValueObservation?
-        init(carico: Binding<Bool>) { self.carico = carico }
+        var osservatori: [NSKeyValueObservation] = []
+    }
+}
+
+/// V96 · Le pagine di Discogs dentro l'app come in Safari:
+/// - Discogs vede Safari (stesso nome del browser), quindi manda la stessa pagina per telefono;
+/// - fondo bianco come Safari (prima il riquadro era trasparente: le pagine senza un fondo loro, come quella
+///   della pubblicazione, finivano sul nero e i testi neri sparivano); il lampo bianco si evita mostrando
+///   la pagina solo quando ha finito di caricare;
+/// - sempre la versione chiara della pagina, come la disegna Discogs.
+@MainActor
+enum WebDiscogs {
+    static func configurazione() -> WKWebViewConfiguration {
+        let conf = WKWebViewConfiguration()
+        conf.websiteDataStore = .default()
+        let v = UIDevice.current.systemVersion.split(separator: ".").prefix(2).joined(separator: ".")
+        conf.applicationNameForUserAgent = "Version/\(v) Mobile/15E148 Safari/604.1"
+        return conf
+    }
+
+    static func prepara(_ w: WKWebView) {
+        w.allowsBackForwardNavigationGestures = true
+        w.overrideUserInterfaceStyle = .light
+        w.backgroundColor = .white
+        w.scrollView.backgroundColor = .white
+    }
+
+    /// «discogs.com/release/906603-Aux-88-Aux-88»
+    static func indirizzo(_ u: URL) -> String {
+        (u.host ?? "").replacingOccurrences(of: "www.", with: "") + u.path
     }
 }
 

@@ -52,10 +52,10 @@ struct DraftsView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     // V93: BOZZE (senza numero) sale nella barra in alto con la «i»
-                    // V95: «Pubblica tutti · N» torna sotto la ricerca, tasto lungo come «Digging» di Cerca
+                    // V95: «Pubblica · N» (V96: senza «tutti») torna sotto la ricerca, tasto lungo come «Digging» di Cerca
                     if publishCount > 0 && !publishing {
                         Button { Suoni.testa(); askPublish = true } label: {
-                            Text("Pubblica tutti · \(publishCount)").font(.system(size: 15, weight: .semibold))
+                            Text("Pubblica · \(publishCount)").font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.accent)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.accent.opacity(0.4), lineWidth: 1))

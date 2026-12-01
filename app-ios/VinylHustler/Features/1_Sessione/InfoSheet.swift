@@ -308,14 +308,14 @@ enum InfoTopic: String, Identifiable {
                     "• Vendi: la metti online.",
                 ]),
                 ("Tutte insieme", [
-                    "• «Pubblica tutti · N» mette online tutte le bozze in un colpo.",
+                    "• «Pubblica · N» mette online tutte le bozze in un colpo.",
                     "• Il tasto ⋯ in alto: «Cancella tutte le bozze».",
                     "• La ricerca trova per titolo, artista o scatola.",
                 ]),
                 ("Esempio", [
                     "Hai fotografato 30 dischi e li hai salvati come bozza.",
                     "Con calma controlli i prezzi e sistemi quelli che non vanno dalla scheda annuncio.",
-                    "Poi tocchi «Pubblica tutti · 30»: sono tutti in vendita.",
+                    "Poi tocchi «Pubblica · 30»: sono tutti in vendita.",
                 ]),
                 ("Attenzione", [
                     "Quando una bozza va online passa in Inventario: qui non la trovi più.",
@@ -386,7 +386,7 @@ enum InfoTopic: String, Identifiable {
                     "• «da X €»: il prezzo più basso in vendita; accanto, quante copie ci sono.",
                     "• Have / Want: quanti utenti Discogs ce l'hanno e quanti lo cercano.",
                     "• ▶: ascolti. +: nel carrello.",
-                    "• Tocco: la scheda del disco, con Sell a Copy, Wantlist, Collection, Ascolta e For Sale (tutte le copie in vendita).",
+                    "• Tocco: la scheda del disco, con Sell a Copy, Wantlist, Collection, Ascolta, For Sale (tutte le copie in vendita) e Condividi.",
                 ]),
                 ("Digging", [
                     "Scorri i dischi trovati uno alla volta, come nella cassa di un negozio, e li ascolti mentre scorri.",
@@ -399,7 +399,7 @@ enum InfoTopic: String, Identifiable {
             return [
                 ("Cos'è", [
                     "La tua collezione su Discogs: i dischi che hai, non quelli in vendita.",
-                    "In alto Min, Medio e Max: quanto vale la collezione secondo Discogs.",
+                    "In alto Min, Medio e Max: quanto vale la collezione. Sono il prezzo mediano a cui si è venduta su Discogs, il mercato di oggi (i prezzi più bassi in vendita adesso) e il massimo a cui si è venduta, dal più basso al più alto.",
                 ]),
                 ("Due viste (View)", [
                     "• Lista: tutti i dischi, dal più recente, con il valore e la variazione degli ultimi 30 giorni.",
@@ -411,7 +411,7 @@ enum InfoTopic: String, Identifiable {
                 ]),
                 ("Ricerca", [
                     "• Sopra: i tuoi dischi con quel nome (artista, titolo o etichetta).",
-                    "• Sotto: i dischi del catalogo Discogs. «Add» lo mette nella tua collezione, nella cartella Uncategorized.",
+                    "• Sotto: i dischi del catalogo Discogs. Accanto il prezzo più basso in vendita; il + lo mette nella tua collezione, nella cartella Uncategorized.",
                 ]),
                 ("Tocca un disco", [
                     "Sale al centro con i suoi dati e quattro tasti:",
@@ -448,7 +448,8 @@ enum InfoTopic: String, Identifiable {
                     "Le regole dell'app. Sotto ogni riquadro c'è la spiegazione di quel riquadro.",
                 ]),
                 ("I riquadri", [
-                    "• Account: nome, account Discogs, valuta.",
+                    "• Account: nome, account Discogs (toccalo per le impostazioni su Discogs), valuta, Vacanza.",
+                    "• Feedback: scrivici cosa ti piace, cosa no, cosa manca.",
                     "• Chat: il tuo nome in chat.",
                     "• API Discogs: quante richieste usa l'app in questo minuto (al massimo 60).",
                     "• Riconoscimento: l'AI che riconosce i dischi e quanto è costata.",
