@@ -354,7 +354,7 @@ enum InfoTopic: String, Identifiable {
                 ("Cos'è", [
                     "Gli ordini che ricevi su Discogs.",
                     "L'app li controlla ogni 3 minuti mentre è aperta, e in sottofondo quando iOS lo permette: ti avvisa con «Nuovo ordine».",
-                    "In alto: gli ordini aperti e il netto del mese.",
+                    "In alto: il netto del mese, poi tre riquadri: ordini aperti, spediti e incassato.",
                 ]),
                 ("La scheda", [
                     "• Copertina, disco, compratore e prezzo.",

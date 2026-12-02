@@ -82,13 +82,12 @@ struct OrdersView: View {
                     Text(testata).font(Theme.mono(10, .bold)).tracking(2).foregroundStyle(Theme.glow)
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .contentTransition(.numericText())
-                    HStack {
-                        stat("\(open.count)", "aperti", highlight: !open.isEmpty)
-                        stat("\(closed.count)", "spediti")
-                        stat(cashed.formatted(.currency(code: seller.currency).precision(.fractionLength(2))), "incassato", highlight: true, money: true)
+                    // V99: tre riquadri separati, come Online · Bozze · Euro di Inventario e Min · Medio · Max di Collection
+                    HStack(spacing: 8) {
+                        stat("\(open.count)", "Aperti")
+                        stat("\(closed.count)", "Spediti")
+                        stat(cashed.formatted(.currency(code: seller.currency).precision(.fractionLength(2))), "Incassato")
                     }
-                    .padding(16)
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
 
                     if open.isEmpty && !loading {
                         // niente ordini da spedire: una riga sola, con l'ora dell'ultimo controllo
@@ -156,14 +155,17 @@ struct OrdersView: View {
         }
     }
 
-    private func stat(_ value: String, _ label: String, highlight: Bool = false, money: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.system(size: 26, weight: .bold)).foregroundStyle(money ? Theme.money : (highlight ? Theme.glow : Theme.text))
-                .lineLimit(1).minimumScaleFactor(0.6)
+    /// V99 · un riquadro per numero, uguale a quelli di Inventario e Collection.
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 3) {
+            Text(value).font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.glow)
+                .lineLimit(1).minimumScaleFactor(0.5).monospacedDigit()   // sempre su una riga: € compreso
                 .contentTransition(.numericText())
-            Text(label).font(.system(size: 13)).foregroundStyle(Theme.muted)
+            Text(label).font(.system(size: 12)).foregroundStyle(Theme.muted)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 6).padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     /// Un ordine già spedito o chiuso: copertina piccola, titolo grigio, stato e data, importo.
