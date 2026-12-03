@@ -3,7 +3,7 @@
 App iOS in `app-ios/` (progetto `VinylHustler.xcodeproj`) + gli script Python dello stesso repo. Backend su Supabase. Ci lavorano Alessandro e Matteo: Matteo può proporre idee anche quando Alessandro non c'è.
 
 - **Ramo di Xcode:** `claude/ciao-ttimyc` (il ramo principale del repo).
-- Ogni modifica si numera **V1, V2, V3…** (oggi siamo a V100) e Alessandro deve sapere ogni volta cosa è cambiato, così si può togliere una sola versione sbagliata.
+- Ogni modifica si numera **V1, V2, V3…** (oggi siamo a V101) e Alessandro deve sapere ogni volta cosa è cambiato, così si può togliere una sola versione sbagliata.
 - L'app sul telefono di Alessandro deve essere identica a quella sul telefono di Matteo.
 
 ## Come si lavora con Alessandro (valido per ogni sessione)
@@ -19,7 +19,7 @@ App iOS in `app-ios/` (progetto `VinylHustler.xcodeproj`) + gli script Python de
 - Lavorare sempre sul ramo su cui è già Xcode (indicato sotto): niente ramo nuovo per ogni build. A lui basta Integrate › Pull.
 - Version e Build li gestisce Claude nel progetto (lui non li tocca in Xcode), ma il numero di build non si alza da soli: prima chiedergli se carica la build e che numero vuole.
 - Ogni build va su TestFlight col suo metodo di sempre (Pull + Archive + TestFlight), mai solo col cavo da Xcode. Non proporre metodi diversi senza chiedere.
-- Dal 30 nov 2026 l'app è su App Store Connect (it.vinylhustler.app): la V92 è la build 22, la prima su TestFlight. Alessandro e Matteo aggiornano solo da TestFlight (gruppo interno «Noi», distribuzione automatica), niente più ▶ da Xcode sui loro telefoni. Gli artisti la provano dal gruppo esterno «Artisti» con il link pubblico (tetto di tester per i costi). Ogni build nuova alza il numero di build: la V93 è la build 23, la V94 è la build 24, la V95 è la build 25, la V96 è la build 26, la V97 è la build 27, la V98 è la build 28, la V99 è la build 29, la V100 è la build 30, la prossima è la 31.
+- Dal 30 nov 2026 l'app è su App Store Connect (it.vinylhustler.app): la V92 è la build 22, la prima su TestFlight. Alessandro e Matteo aggiornano solo da TestFlight (gruppo interno «Noi», distribuzione automatica), niente più ▶ da Xcode sui loro telefoni. Gli artisti la provano dal gruppo esterno «Artisti» con il link pubblico (tetto di tester per i costi). Ogni build nuova alza il numero di build: la V93 è la build 23, la V94 è la build 24, la V95 è la build 25, la V96 è la build 26, la V97 è la build 27, la V98 è la build 28, la V99 è la build 29, la V100 è la build 30, la V101 è la build 31, la prossima è la 32.
 - Tenere traccia delle build (cosa contengono, quale funzionava) è compito di Claude, non suo.
 
 **Prima di dire "pronta"** — qui (claude.ai/code, Linux) Xcode non c'è, quindi:

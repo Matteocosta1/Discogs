@@ -484,7 +484,7 @@ struct OcchioView: View {
         // V72: durante il REC (e mentre si chiude) la fila di schede non c'è: l'inquadratura resta grande e ferma,
         // così gli agganci non saltano; le schede escono tutte quando il REC è finito
         if pannelloSotto {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 0) {          // V101: il lettore attaccato sotto la scheda, senza spazio
                 let pending = seen.filter { !Self.done($0) }
                 if !pending.isEmpty {
                     ScrollViewReader { proxy in
