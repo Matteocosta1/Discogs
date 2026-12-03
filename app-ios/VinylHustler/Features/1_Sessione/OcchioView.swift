@@ -80,9 +80,16 @@ struct OcchioView: View {
     }
 
     /// I dischi fotografati da quando hai aperto la fotocamera (il più recente prima).
+    /// V100: più quelli fotografati prima e non ancora decisi (né Vendi né Bozza): restano qui sotto, aperti,
+    /// anche uscendo da Foto e tornando, finché non si sceglie (non vanno più in Bozze).
     private var seen: [Disc] {
-        all.filter { $0.createdAt >= openedAt && $0.status != .tolto && !$0.parked }
+        all.filter { d in
+            d.status != .tolto && !d.parked
+                && (d.createdAt >= openedAt || (Self.daDecidere.contains(d.status) && !d.photoFiles.isEmpty))
+        }
     }
+    /// V100: gli stati di un disco fotografato e non ancora deciso.
+    private static let daDecidere: [DiscStatus] = [.daConfermare, .pronto, .daControllare, .bloccato]
     private static func done(_ d: Disc) -> Bool { d.status == .inVendita || d.status == .bozza }
 
     /// I dischi riconosciuti ancora da decidere (il più recente prima).
@@ -138,6 +145,14 @@ struct OcchioView: View {
                         .transition(.opacity)
                 }
                 Color.white.opacity(lampo ? 0.85 : 0).allowsHitTesting(false)
+                // V100: con le schede aperte sotto, l'immagine sfuma nel nero invece di finire con un taglio netto
+                // (sta sotto scritte e tasti, che restano pieni)
+                LinearGradient(colors: [Theme.bg.opacity(0), Theme.bg], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 64)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .opacity(pannelloSotto ? 1 : 0)
+                    .animation(.easeOut(duration: 0.3), value: pannelloSotto)
+                    .allowsHitTesting(false)
                 VStack(spacing: 10) {
                     topBar
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { altoSopra = $0 }
@@ -460,10 +475,15 @@ struct OcchioView: View {
 
     /// Sotto la fotocamera, compatti (il mirino prende il resto dello schermo):
     ///   · i dischi da decidere, uno accanto all'altro (il più nuovo a sinistra); deciso Vendi o Bozza, spariscono.
+    /// V100: le schede dei dischi da decidere sono aperte sotto la fotocamera.
+    private var pannelloSotto: Bool {
+        !registrando && !recChiude && seen.contains(where: { !Self.done($0) })
+    }
+
     @ViewBuilder private var results: some View {
         // V72: durante il REC (e mentre si chiude) la fila di schede non c'è: l'inquadratura resta grande e ferma,
         // così gli agganci non saltano; le schede escono tutte quando il REC è finito
-        if !registrando && !recChiude && seen.contains(where: { !Self.done($0) }) {
+        if pannelloSotto {
             VStack(alignment: .leading, spacing: 6) {
                 let pending = seen.filter { !Self.done($0) }
                 if !pending.isEmpty {
@@ -512,6 +532,12 @@ struct OcchioView: View {
                     }
                     // V59: c'è anche il prezzo sopra i tasti; V60: i dischi del video hanno anche la condizione
                     .frame(height: pending.contains(where: { seller.dalVideo.contains($0.id) }) ? 312 : 244)
+                    // V100: la scheda non finisce più con un taglio dritto e una fascia nera sopra il lettore:
+                    // in fondo sfuma nel nero (scorrendo, il resto della scheda riaffiora)
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0),
+                                                 .init(color: .black, location: 0.94),
+                                                 .init(color: .clear, location: 1)],
+                                         startPoint: .top, endPoint: .bottom))
                 }
                 // V59: il lettore piccolo delle tracce del disco: si tira su (o si tocca) per aprire quello grande
                 if attuale != nil && (ascolto.cercando || !ascolto.brani.isEmpty) {

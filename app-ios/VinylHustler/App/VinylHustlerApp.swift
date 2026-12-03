@@ -39,8 +39,6 @@ struct VinylHustlerApp: App {
 struct RootView: View {
     @Environment(Seller.self) private var seller
     @Environment(\.modelContext) private var context
-    @Query(filter: #Predicate<Disc> { $0.statusRaw == "daControllare" || $0.statusRaw == "daConfermare" })
-    private var toCheck: [Disc]
     @AppStorage("selectedTab") private var tab = 0
     @State private var splash = true
     /// V60 · proposta 7: quando parte l'entrata delle icone (nil = finita o non c'è).
@@ -126,7 +124,8 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             if !tastiera {
-                BarraSezioni(tab: $tab, avvio: avvio, badge: [1: toCheck.count, 5: ChatStore.shared.nonLetti])
+                // V100: niente numero su Bozze (i dischi da decidere restano aperti in Foto)
+                BarraSezioni(tab: $tab, avvio: avvio, badge: [5: ChatStore.shared.nonLetti])
             }
         }
         .onChange(of: tab, initial: true) { _, t in viste.insert(t) }

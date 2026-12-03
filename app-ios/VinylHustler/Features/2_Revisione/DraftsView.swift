@@ -36,16 +36,9 @@ struct DraftsView: View {
         let q = search.lowercased()
         return drafts.filter { q.isEmpty || ($0.release.description ?? "").lowercased().contains(q) }
     }
-    /// Dischi dell'app non ancora su Discogs (da sistemare, o col prezzo ma non caricati).
-    private var local: [Disc] {
-        let states: [DiscStatus] = [.daConfermare, .daControllare, .bloccato, .pronto]
-        let q = search.lowercased()
-        return discs.filter { d in
-            states.contains(d.status) && (q.isEmpty || "\(d.releaseTitle) \(d.lot) \(d.reason)".lowercased().contains(q))
-        }
-    }
-    private var ready: [Disc] { local.filter { $0.status == .pronto } }
-    private var publishCount: Int { ready.count + shownDrafts.count }
+    // V100: i dischi fotografati e non ancora decisi (né Vendi né Bozza) non stanno più qui: restano aperti in Foto,
+    // in basso, finché non si sceglie. In Bozze ci sono solo le bozze su Discogs.
+    private var publishCount: Int { shownDrafts.count }
 
     var body: some View {
         Group {
@@ -63,10 +56,6 @@ struct DraftsView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    ForEach(Array(local.enumerated()), id: \.element.id) { coppia in
-                        DiscCard(disc: coppia.element)
-                            .stampa(stampaT, ritardo: ritardoStampa(coppia.offset), durata: 0.45)
-                    }
                     ForEach(Array(shownDrafts.enumerated()), id: \.element.id) { coppia in
                         let i = coppia.offset
                         let l = coppia.element
@@ -78,11 +67,11 @@ struct DraftsView: View {
                                                                          titolo: l.release.description ?? "",
                                                                          origine: punto), in: $ascolta)
                                  })
-                            .stampa(stampaT, ritardo: ritardoStampa(local.count + i))
+                            .stampa(stampaT, ritardo: ritardoStampa(i))
                             .ritiro(ritiro[l.id])
                             .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
                     }
-                    if local.isEmpty && shownDrafts.isEmpty && !loading {
+                    if shownDrafts.isEmpty && !loading {
                         VStack(spacing: 18) {
                             VinylMark(size: 110, spinning: true)
                             Text("Nessuna bozza").font(.system(size: 15)).foregroundStyle(Theme.muted)
@@ -104,7 +93,7 @@ struct DraftsView: View {
             .task(id: visibile) {
                 guard visibile else { return }
                 // V91: la lista che c'è si stampa subito, al tocco; la prima volta (vuota) quando arrivano i dati
-                let gia = local.count + shownDrafts.count > 0
+                let gia = !shownDrafts.isEmpty
                 if gia { stampaLista() }
                 await Task { await loadDrafts(stampa: !gia) }.value
             }
@@ -205,11 +194,9 @@ struct DraftsView: View {
         publishing = true
         defer { publishing = false; done = 0; total = 0 }
         let list = shownDrafts
-        total = ready.count + list.count
+        total = list.count
         done = 0
         Suoni.svuota()                                  // V61: un suono solo (prima tick e svuota insieme)
-        await seller.publishReady(ready)
-        done = ready.count
         for l in list.reversed() { await sell(l, insieme: true) }       // dal basso verso l'alto
         Suoni.fine()
         try? await Task.sleep(for: .milliseconds(600))                   // la barra resta un attimo a 0%
@@ -249,14 +236,12 @@ struct DraftsView: View {
 
     /// V60 · p3: la lista si stampa (suono del caricamento che sfuma alla fine).
     private func stampaLista() {
-        let righe = min(local.count + shownDrafts.count, 11)
+        let righe = min(shownDrafts.count, 11)
         guard righe > 0 else { stampaT = nil; return }
         stampaT = Date()
         stampando = true
-        // V91: il suono finisce esattamente quando l'ultima riga è stampata (dischi dell'app 0,45 s, bozze Discogs 0,32 s)
-        let fineLocali = local.isEmpty ? 0 : ritardoStampa(local.count - 1) + 0.45
-        let fineBozze = shownDrafts.isEmpty ? 0 : ritardoStampa(local.count + shownDrafts.count - 1) + 0.32
-        let durata = max(fineLocali, fineBozze)
+        // V91: il suono finisce esattamente quando l'ultima riga è stampata (bozze Discogs 0,32 s)
+        let durata = ritardoStampa(shownDrafts.count - 1) + 0.32
         Suoni.stampa(durata)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(Int(durata * 1000)))
