@@ -296,14 +296,12 @@ struct ConversazioneView: View {
                 Task { segnalato = await store.segnala(altro, messaggio: m.id) }
             }
         }
-        .confirmationDialog(store.nome(altro), isPresented: $menu, titleVisibility: .visible) {
-            Button("Segnala") { Task { segnalato = await store.segnala(altro) } }
-            if bloccato {
-                Button("Sblocca") { Task { await store.sblocca(altro) } }
-            } else {
-                Button("Blocca", role: .destructive) { Suoni.svuota(); Task { await store.blocca(altro) } }
-            }
-        }
+        // V102: il riquadro dell'app (uguale ovunque e su ogni iOS)
+        .conferma(store.nome(altro), isPresented: $menu,
+                  tasti: [TastoConferma(titolo: "Segnala") { Task { segnalato = await store.segnala(altro) } },
+                          bloccato
+                            ? TastoConferma(titolo: "Sblocca", azione: { Task { await store.sblocca(altro) } })
+                            : TastoConferma(titolo: "Blocca", rosso: true, azione: { Suoni.svuota(); Task { await store.blocca(altro) } })])
         .alert("Segnalazione inviata", isPresented: $segnalato) {} message: {
             Text("La controlliamo entro 24 ore; se serve l\u{2019}utente viene bloccato per tutti.")
         }

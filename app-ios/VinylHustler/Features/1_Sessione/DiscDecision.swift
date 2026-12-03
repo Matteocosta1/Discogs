@@ -597,10 +597,10 @@ struct DeleteDiscButton: View {
         .buttonStyle(.plain)
         .disabled(busy)
         .accessibilityLabel("Elimina il disco")
-        .confirmationDialog(onDiscogs ? "Eliminare il disco? Lo tolgo anche da Discogs."
-                                      : "Eliminare il disco? Sparisce dall'app con le sue foto.",
-                            isPresented: $ask, titleVisibility: .visible) {
-            Button("Elimina", role: .destructive) {
+        // V102: il riquadro di conferma dell'app (uguale ovunque e su ogni iOS)
+        .conferma("Eliminare il disco?",
+                  messaggio: onDiscogs ? "Lo tolgo anche da Discogs." : "Sparisce dall'app con le sue foto.",
+                  isPresented: $ask, tasti: [TastoConferma(titolo: "Elimina", rosso: true) {
                 busy = true
                 // V60: suono «si toglie» e vibrazione morbida che cala
                 Suoni.svuota()
@@ -616,8 +616,7 @@ struct DeleteDiscButton: View {
                     await seller.deleteDisc(disc)
                     busy = false
                 }
-            }
-        }
+            }])
     }
 }
 

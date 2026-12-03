@@ -103,12 +103,10 @@ struct DraftsView: View {
                     barraSvuota
                 }
             }
-            .confirmationDialog(publishCount == 1 ? "Mettere in vendita 1 disco su Discogs?" : "Mettere in vendita \(publishCount) dischi su Discogs?",
-                                isPresented: $askPublish, titleVisibility: .visible) {
-                Button("Pubblica \(publishCount)") { Task { await publishAll() } }
-            } message: {
-                Text("Vanno online subito su Discogs.")
-            }
+            // V102: i riquadri di conferma dell'app (uguali ovunque e su ogni iOS)
+            .conferma(publishCount == 1 ? "Mettere in vendita 1 disco su Discogs?" : "Mettere in vendita \(publishCount) dischi su Discogs?",
+                      messaggio: "Vanno online subito su Discogs.", isPresented: $askPublish,
+                      tasti: [TastoConferma(titolo: "Pubblica \(publishCount)") { Task { await publishAll() } }])
             .onChange(of: editing?.id) { _, id in if id != nil { Suoni.apri() } }
             .finestraAscolto($ascolta, seller: seller)
             .sheet(item: $editing) { l in
@@ -131,18 +129,15 @@ struct DraftsView: View {
                 .buttonStyle(IconaBarraStyle())
                 .accessibilityLabel("Altro")
             }
-            .confirmationDialog("Cancellare DEFINITIVAMENTE tutte le bozze su Discogs? Gli annunci In vendita restano.",
-                                isPresented: $chiediCancella, titleVisibility: .visible) {
-                Button("Cancella le bozze", role: .destructive) { Task { await cancellaTutte() } }
-            }
+            .conferma("Cancellare DEFINITIVAMENTE tutte le bozze su Discogs?", messaggio: "Gli annunci In vendita restano.",
+                      isPresented: $chiediCancella,
+                      tasti: [TastoConferma(titolo: "Cancella le bozze", rosso: true) { Task { await cancellaTutte() } }])
             .alert(avviso ?? "", isPresented: Binding(get: { avviso != nil }, set: { if !$0 { avviso = nil } })) {}
-            .confirmationDialog("Eliminare questa bozza da Discogs?",
-                                isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
-                                titleVisibility: .visible) {
-                Button("Elimina", role: .destructive) {
-                    if let l = toDelete { Task { await delete(l) } }
-                }
-            }
+            .conferma("Eliminare questa bozza da Discogs?",
+                      isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
+                      tasti: [TastoConferma(titolo: "Elimina", rosso: true) {
+                          if let l = toDelete { Task { await delete(l) } }
+                      }])
         }
     }
 

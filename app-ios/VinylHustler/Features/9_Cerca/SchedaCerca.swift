@@ -193,11 +193,11 @@ struct SchedaCerca: View {
                 }
             }
             .task(id: id) { await carica() }
-            .confirmationDialog(copieColl.count > 1 ? "Hai \(copieColl.count) copie di questo disco nella collezione." : "Questo disco è già nella tua collezione.",
-                                isPresented: $chiediColl, titleVisibility: .visible) {
-                Button("Aggiungi un'altra copia") { Task { await aggiungiColl() } }
-                Button("Togli una copia", role: .destructive) { Task { await togliColl() } }
-            }
+            // V102: il riquadro di conferma dell'app (uguale ovunque e su ogni iOS)
+            .conferma(copieColl.count > 1 ? "Hai \(copieColl.count) copie di questo disco nella collezione." : "Questo disco è già nella tua collezione.",
+                      isPresented: $chiediColl,
+                      tasti: [TastoConferma(titolo: "Aggiungi un'altra copia") { Task { await aggiungiColl() } },
+                              TastoConferma(titolo: "Togli una copia", rosso: true) { Task { await togliColl() } }])
             .finestraAscolto($ascolta, seller: seller)
             .sheet(item: $condividi) { d in
                 FoglioCondividi(disco: d) { mandaInChat = d }

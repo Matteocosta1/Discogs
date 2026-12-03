@@ -80,17 +80,16 @@ struct SessionView: View {
                 let token = await Backend.shared.accessToken()
                 aiReady = !Backend.shared.isConfigured || token != nil
             }
-            .confirmationDialog("Eliminare il contenitore \"\(removing ?? "")\"? I dischi già fotografati tengono il loro posto.",
-                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                                titleVisibility: .visible) {
-                Button("Elimina", role: .destructive) {
-                    if let r = removing {
-                        customRaw = custom.filter { $0 != r }.joined(separator: "|")
-                        if placeKind == r { placeKind = Self.fixedKinds[0] }
-                    }
-                    removing = nil
-                }
-            }
+            // V102: il riquadro di conferma dell'app (uguale ovunque e su ogni iOS)
+            .conferma("Eliminare il contenitore «\(removing ?? "")»?", messaggio: "I dischi già fotografati tengono il loro posto.",
+                      isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                      tasti: [TastoConferma(titolo: "Elimina", rosso: true) {
+                          if let r = removing {
+                              customRaw = custom.filter { $0 != r }.joined(separator: "|")
+                              if placeKind == r { placeKind = Self.fixedKinds[0] }
+                          }
+                          removing = nil
+                      }])
             .alert("Nuovo contenitore", isPresented: $addingKind) {
                 TextField("es. Casa, Cassetta, Mobile…", text: $newKind)
                 Button("Aggiungi") { addKind() }

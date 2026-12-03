@@ -177,14 +177,12 @@ struct WarehouseView: View {
 
     private func dialogs<V: View>(_ content: V) -> some View {
         content
-            .confirmationDialog(deleteTitle, isPresented: askingDelete, titleVisibility: .visible) {
-                Button("Elimina", role: .destructive) {
-                    let ids = toDelete
-                    Task { await deleteListings(ids) }
-                }
-            } message: {
-                Text(deleteMessage)
-            }
+            // V102: il riquadro di conferma dell'app (uguale ovunque e su ogni iOS)
+            .conferma(deleteTitle, messaggio: deleteMessage, isPresented: askingDelete,
+                      tasti: [TastoConferma(titolo: "Elimina", rosso: true) {
+                          let ids = toDelete
+                          Task { await deleteListings(ids) }
+                      }])
             .alert(message ?? "", isPresented: showingMessage) {}
             .onChange(of: editing?.id) { _, id in if id != nil { Suoni.apri() } }
             .finestraAscolto($ascolta, seller: seller)
