@@ -25,3 +25,10 @@ Dettate a voce da Alessandro con JARVIS, da leggere insieme a docs/strategia-vs-
 - Versione piccolissima di JARVIS, solo per muoversi dentro l'applicazione, agile.
 - Il carattere lo forma Alessandro (come per il clone di Messina), senza emotività e senza il resto di JARVIS.
 - Nota di JARVIS: valutare prima una navigazione a regole nell'app, con l'intelligenza solo per le frasi non capite.
+
+## 7. Cosa prendere dal repository aperto di Disctale
+- Disctale ha pubblicato il codice del suo motore per BPM e tonalità di brevi pezzi di musica, scritto in Rust, con licenza MIT o Apache 2.0. Va riletta la licenza esatta nel loro repository prima di usarlo.
+- Si può riusare davvero, a patto di tenere la licenza e il loro nome nei file usati. Niente copie di nascosto.
+- Prendere: l'idea e la logica di stima di BPM e tonalità, utile per lo strumento BPM semplice (punto 4) e per valutare il mini mix.
+- Lasciare: tutto ciò che è server e riconoscimento dei brani sconosciuti. Non è l'app, e per Vinyl Hustler i BPM restano uno strumento semplice di digging, non una sezione da DJ.
+- Da fare con Code: leggere il repository, capire come è fatto il mini mix, dire cosa vale la pena portare e cosa rifare meglio, in stile Discosizer.
