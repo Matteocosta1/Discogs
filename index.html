@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>BPM · Prova vera</title>
+<style>
+:root{color-scheme:dark;--glow:#39FF14;--verde:#0AED0C;--muto:#8E8E93;--rosso:#FF453A;--testo:#d6e6d8;--mono:ui-monospace,"SF Mono",Menlo,monospace;--sans:-apple-system,"SF Pro Text",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:#000;color:#fff;font:16px/1.45 var(--sans);-webkit-text-size-adjust:100%;overflow-x:clip}
+body{padding:calc(env(safe-area-inset-top,0px) + 14px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 28px) max(16px,env(safe-area-inset-left,0px))}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 50% 0%,rgba(57,255,20,.14),transparent 60%),linear-gradient(rgba(57,255,20,.045) 1px,transparent 1px) 0 0/22px 22px,linear-gradient(90deg,rgba(57,255,20,.045) 1px,transparent 1px) 0 0/22px 22px;-webkit-mask-image:radial-gradient(ellipse at 50% 20%,#000 25%,transparent 80%);mask-image:radial-gradient(ellipse at 50% 20%,#000 25%,transparent 80%)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.colonna{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.etiO{font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:1.6px;color:var(--glow)}
+.etiO.muto{color:var(--muto)}
+.testa{display:flex;align-items:center;gap:12px}
+.anello{width:38px;height:38px;border-radius:50%;position:relative;display:grid;place-items:center;color:var(--glow);flex:none;box-shadow:0 0 16px rgba(57,255,20,.25)}
+.anello::before{content:"";position:absolute;inset:0;border-radius:50%;border:1px solid rgba(57,255,20,.3)}
+.anello::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid transparent;border-top-color:var(--glow);animation:gira 3s linear infinite}
+.anello svg{width:18px;height:18px}
+@keyframes gira{to{transform:rotate(360deg)}}
+.testa h1{margin:0;font:700 22px var(--mono);letter-spacing:5px;color:var(--glow);text-shadow:0 0 12px rgba(57,255,20,.5)}
+.testa .sub{display:block;font:700 9px var(--mono);letter-spacing:1.6px;color:var(--muto);margin-top:2px}
+.guidaB{margin-left:auto;width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(57,255,20,.55);background:none;color:var(--glow);font:700 15px var(--mono);display:grid;place-items:center}
+.vetro{position:relative;background:linear-gradient(180deg,rgba(57,255,20,.07),rgba(57,255,20,.015) 40%,rgba(57,255,20,.04)),rgba(7,15,9,.9);border:1px solid rgba(57,255,20,.3);border-radius:16px;overflow:hidden}
+.vetro::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(57,255,20,.035) 0 1px,transparent 1px 3px)}
+.vetro.angoli::after{content:"";position:absolute;inset:5px;pointer-events:none;opacity:.75;background:linear-gradient(var(--glow),var(--glow)) left top/9px 1px no-repeat,linear-gradient(var(--glow),var(--glow)) left top/1px 9px no-repeat,linear-gradient(var(--glow),var(--glow)) right top/9px 1px no-repeat,linear-gradient(var(--glow),var(--glow)) right top/1px 9px no-repeat,linear-gradient(var(--glow),var(--glow)) left bottom/9px 1px no-repeat,linear-gradient(var(--glow),var(--glow)) left bottom/1px 9px no-repeat,linear-gradient(var(--glow),var(--glow)) right bottom/9px 1px no-repeat,linear-gradient(var(--glow),var(--glow)) right bottom/1px 9px no-repeat}
+.vetro>*{position:relative}
+.tO{min-height:44px;border-radius:10px;background:transparent;border:1.5px solid var(--verde);color:var(--verde);font-size:15px;font-weight:600;padding:0 12px}
+.tO:active{background:rgba(10,237,12,.15)}
+.tO:disabled{opacity:.35}
+.chips{display:flex;gap:8px;justify-content:center}
+.chips button{min-height:32px;padding:0 12px;border-radius:9px;border:1.5px solid rgba(57,255,20,.35);background:none;color:var(--muto);font:700 11px var(--mono);letter-spacing:1.2px}
+.chips button[aria-pressed=true]{border-color:var(--glow);color:var(--glow);box-shadow:0 0 10px rgba(57,255,20,.3)}
+/* il quadrante, come la sezione BPM dell'app */
+.ruotaB{position:relative;width:256px;height:256px;margin:6px auto 0;flex:none}
+.ruotaB svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ruotaK{transform-origin:128px 128px;transition:transform .9s cubic-bezier(.2,.9,.25,1)}
+.seg{fill:rgba(57,255,20,.05);stroke:rgba(57,255,20,.22);stroke-width:.8;transition:fill .4s}
+.seg.vic{fill:rgba(57,255,20,.18)}
+.seg.on{fill:rgba(57,255,20,.75);filter:drop-shadow(0 0 6px rgba(57,255,20,.8))}
+.battito{transform-origin:128px 128px;opacity:.2}
+.battito.va{animation:battitoB var(--dt,.5s) ease-out infinite}
+@keyframes battitoB{0%{opacity:1;transform:scale(1)}70%,100%{opacity:.2;transform:scale(1.05)}}
+.num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;pointer-events:none}
+.num b{font-family:var(--mono);font-size:52px;font-weight:700;color:var(--glow);line-height:1;text-shadow:0 0 16px rgba(57,255,20,.45);font-variant-numeric:tabular-nums}
+.num b.no{font-size:40px;color:#fff;text-shadow:none}
+.num b.lungo{font-size:44px}
+.num span{font-family:var(--mono);font-size:10px;letter-spacing:3px;color:var(--muto)}
+.sicuraB{display:flex;gap:2px;margin-top:4px}
+.sicuraB i{width:6px;height:3px;background:rgba(57,255,20,.2)}
+.sicuraB i.on{background:var(--glow)}
+.puntaB{position:absolute;left:50%;top:-4px;transform:translateX(-50%);font-family:var(--mono);font-size:10px;font-weight:700;color:var(--glow);pointer-events:none;white-space:nowrap}
+.chiaveB{text-align:center;display:flex;flex-direction:column;gap:3px}
+.chiaveB b{font-size:17px;font-weight:600}
+.chiaveB span{font-size:13px;color:var(--muto)}
+.tastiB{display:flex;gap:8px}
+.tastiB .tO{flex:1}
+.tastiB .tO.pic{flex:.45}
+.spettro{height:38px;width:100%;display:block}
+/* dettagli e prova */
+.carta{padding:14px;display:flex;flex-direction:column;gap:10px}
+.grafico{height:96px;width:100%;display:block}
+.cromatico{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;align-items:end;height:70px}
+.cromatico div{display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
+.cromatico i{width:100%;border-radius:3px 3px 0 0;background:rgba(57,255,20,.25);min-height:2px}
+.cromatico i.forte{background:var(--glow);box-shadow:0 0 8px rgba(57,255,20,.6)}
+.cromatico span{font:700 8px var(--mono);color:var(--muto)}
+.numeri{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.numeri div{border:1px solid rgba(57,255,20,.18);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.numeri b{font:700 17px var(--mono);color:var(--glow);font-variant-numeric:tabular-nums}
+.numeri span{font-size:11px;color:var(--muto)}
+.classifica{display:flex;flex-direction:column;gap:5px}
+.classifica div{display:grid;grid-template-columns:120px 1fr 40px;gap:8px;align-items:center;font:600 12px var(--mono);color:var(--testo)}
+.classifica s{display:block;height:5px;border-radius:3px;background:rgba(57,255,20,.15);position:relative;overflow:hidden}
+.classifica s i{position:absolute;inset:0 auto 0 0;background:var(--glow)}
+.classifica span:last-child{text-align:right}
+.campo{display:flex;flex-direction:column;gap:5px}
+.campo label{font:700 9px var(--mono);letter-spacing:1.4px;color:var(--muto)}
+.campo input,.campo select{min-height:44px;border-radius:10px;border:1px solid rgba(57,255,20,.35);background:rgba(0,0,0,.5);padding:0 12px;font-size:16px;color:#fff;width:100%}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.riga{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:12px;border:1px solid rgba(57,255,20,.18)}
+.riga .tx{flex:1;display:flex;flex-direction:column;gap:2px}
+.riga .tx b{font-size:14px;font-weight:500}
+.riga .tx span{font-size:12px;color:var(--muto)}
+.riga time{font:10px var(--mono);color:var(--glow);flex:none}
+.esito{font:700 9px var(--mono);letter-spacing:1px;padding:2px 5px;border-radius:5px;border:1px solid currentColor}
+.ok{color:var(--glow)}.ko{color:var(--rosso)}.nd{color:var(--muto)}.mez{color:#fff}
+.somma{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.somma div{border:1px solid rgba(57,255,20,.18);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:3px}
+.somma b{font:700 24px var(--mono);color:var(--glow)}
+.somma span{font-size:12px;color:var(--muto)}
+.file{position:relative;display:grid;place-items:center;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0}
+.piede{font-size:12px;color:var(--muto);line-height:1.5}
+.piede a{color:var(--glow)}
+.piede details{margin-top:8px}
+.piede pre{white-space:pre-wrap;font-size:10px;line-height:1.4;color:var(--muto)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translate(-50%,20px);opacity:0;transition:.25s;background:rgba(7,15,9,.95);border:1px solid rgba(57,255,20,.45);color:#fff;font-size:14px;padding:10px 14px;border-radius:12px;max-width:min(92vw,420px);text-align:center;z-index:9}
+.toast.su{opacity:1;transform:translate(-50%,0)}
+.foglio{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.foglio[hidden]{display:none}
+.foglio .dentro{width:min(100%,480px);max-height:82vh;overflow:auto;margin:0;border-radius:18px 18px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom,0px) + 18px)}
+.foglio h2{margin:0 0 8px;font:700 13px var(--mono);letter-spacing:2px;color:var(--glow)}
+.foglio p{margin:0 0 10px;font-size:14px;color:var(--testo)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="colonna">
+  <div class="testa">
+    <span class="anello"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M9.3 3.5h5.4L19 20.5H5z"/><path d="M7 16.5h10"/><path d="m12 16.5 4.6-10.5"/></svg></span>
+    <div><h1>BPM</h1><span class="sub">PROVA VERA · MICROFONO DEL TELEFONO</span></div>
+    <button class="guidaB" id="guidaB" aria-label="Guida">i</button>
+  </div>
+
+  <div class="ruotaB" id="ruotaB">
+    <svg viewBox="0 0 256 256" aria-hidden="true">
+      <g class="ruotaK" id="camB"></g>
+      <circle cx="128" cy="128" r="90" fill="none" stroke="rgba(57,255,20,.14)"/>
+      <circle class="battito" id="battB" cx="128" cy="128" r="80" fill="none" stroke="#39FF14" stroke-width="2.5"/>
+      <circle id="arcoB" cx="128" cy="128" r="80" fill="none" stroke="rgba(57,255,20,.85)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="0 503" transform="rotate(-90 128 128)"/>
+    </svg>
+    <span class="puntaB" id="puntaB">▼</span>
+    <div class="num"><b id="numB">—</b><span>BPM</span><div class="sicuraB" id="sicuraB"></div></div>
+  </div>
+  <canvas class="spettro" id="spettro" aria-hidden="true"></canvas>
+  <div class="chiaveB"><b id="chiaveB">Tocca Ascolta</b><span id="sicuroB">Avvicina il telefono alla cassa mentre il disco suona</span></div>
+  <div class="chips" id="durata" aria-label="Durata dell'ascolto"><button data-s="12" aria-pressed="true">12 S</button><button data-s="20" aria-pressed="false">20 S</button><button data-s="30" aria-pressed="false">30 S</button></div>
+  <div class="tastiB"><button class="tO" id="ascB">Ascolta</button><button class="tO pic" id="mezzoB" disabled>÷2</button><button class="tO pic" id="doppioB" disabled>×2</button></div>
+
+  <div class="carta vetro angoli" id="dettagli" hidden>
+    <div class="etiO">ATTACCHI DEL SUONO · GRIGLIA DEL BATTITO</div>
+    <canvas class="grafico" id="grafico" aria-label="Gli attacchi del suono nel tempo, con la griglia del battito trovato"></canvas>
+    <div class="etiO">NOTE SENTITE · 12 CASELLE</div>
+    <div class="cromatico" id="cromatico"></div>
+    <div class="etiO">TONALITÀ PIÙ VICINE</div>
+    <div class="classifica" id="classifica"></div>
+    <div class="numeri" id="numeri"></div>
+  </div>
+
+  <div class="carta vetro angoli" id="prova" hidden>
+    <div class="etiO">SEGNA SE È GIUSTO · PROVA SUI DISCHI</div>
+    <div class="campo"><label for="disco">DISCO</label><input id="disco" autocomplete="off" placeholder="Artista – Titolo"></div>
+    <div class="due">
+      <div class="campo"><label for="rifB">BPM GIUSTO</label><input id="rifB" inputmode="decimal" placeholder="es. 124"></div>
+      <div class="campo"><label for="rifK">TONALITÀ GIUSTA</label><select id="rifK"></select></div>
+    </div>
+    <button class="tO" id="segna">Segna</button>
+  </div>
+
+  <div class="carta vetro" id="registro">
+    <div class="etiO">PROVE SEGNATE</div>
+    <div class="somma" id="somma"></div>
+    <div id="righe" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="due"><button class="tO" id="copia">Copia risultati</button><button class="tO" id="svuota">Svuota</button></div>
+  </div>
+
+  <label class="tO file">Analizza un file audio<input type="file" id="fileA" accept="audio/*"></label>
+
+  <div class="piede">
+    L’audio resta sul telefono: il calcolo si fa qui, niente viene inviato da nessuna parte.<br>
+    Orecchio (riconoscere il brano) qui non si può provare: Shazam funziona solo dentro le app, non nelle pagine web.
+    <details><summary>Da dove viene il motore · licenza</summary>
+      <p>BPM e tonalità sono il motore aperto di Disctale (disctale-key 0.1.0, di Formray), tradotto in JavaScript con le stesse soglie: <a href="https://github.com/formray/disctale-bpm-key-detector">github.com/formray/disctale-bpm-key-detector</a>. Profili delle tonalità: Faraldo, Jordà, Herrera (AES 2017).</p>
+<pre>MIT License
+
+Copyright (c) 2026 Formray (Giuseppe Albrizio)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+    </details>
+  </div>
+</div>
+
+<div class="foglio" id="foglio" hidden>
+  <div class="dentro vetro angoli">
+    <h2>GUIDA · BPM</h2>
+    <p><b>Cos’è.</b> La prova vera della sezione BPM: il microfono del telefono ascolta il disco che suona e il motore di Disctale legge battiti al minuto e tonalità, sul telefono.</p>
+    <p><b>Come si usa.</b> Scegli quanto ascoltare (12, 20 o 30 secondi: più è lungo, più è sicuro), tocca Ascolta e tieni il telefono vicino alla cassa. Il cerchio si riempie col tempo; sotto, le barre sono il suono che entra.</p>
+    <p><b>Quando non è sicuro.</b> Non dà un numero sbagliato: scrive «Non sicuro» e il motivo (ritmo che cambia, doppio o metà ugualmente possibili, poche note). Se è sicuro il BPM ma non la tonalità, la tonalità resta vuota.</p>
+    <p><b>Il quadrante.</b> Fuori le tonalità maggiori (B), dentro le minori (A); quella letta sale in cima, le vicine si accendono a metà. ÷2 e ×2 correggono a mano un numero che è la metà o il doppio.</p>
+    <p><b>Segna.</b> Scrivi il BPM e la tonalità giusti (dalla copertina, da Discogs o dal software DJ) e tocca Segna: in «Prove segnate» si contano giusti, sbagliati e non dati. «Copia risultati» copia tutto per mandarlo a Claude.</p>
+    <p><b>Un file.</b> «Analizza un file audio» legge 30 secondi dal centro di un brano salvato sul telefono, con lo stesso motore.</p>
+    <button class="tO" id="chiudiF" style="width:100%;margin-top:6px">Chiudi</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="analisi.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const NOMI_K = { '1A': 'La♭ minore', '2A': 'Mi♭ minore', '3A': 'Si♭ minore', '4A': 'Fa minore', '5A': 'Do minore', '6A': 'Sol minore', '7A': 'Re minore', '8A': 'La minore', '9A': 'Mi minore', '10A': 'Si minore', '11A': 'Fa♯ minore', '12A': 'Do♯ minore',
+  '1B': 'Si maggiore', '2B': 'Fa♯ maggiore', '3B': 'Re♭ maggiore', '4B': 'La♭ maggiore', '5B': 'Mi♭ maggiore', '6B': 'Si♭ maggiore', '7B': 'Fa maggiore', '8B': 'Do maggiore', '9B': 'Sol maggiore', '10B': 'Re maggiore', '11B': 'La maggiore', '12B': 'Mi maggiore' };
+const NOTE = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+const PERCHE = { TooShort: 'troppo corto: servono almeno 10 secondi', Silent: 'silenzio: alza il volume o avvicinati alla cassa', InvalidInput: 'audio non leggibile',
+  NoSteadyPulse: 'nessun battito regolare', UnstableTempo: 'il tempo cambia lungo il pezzo', DoubleOrHalfTime: 'il doppio o la metà vanno bene uguale',
+  ThreeAgainstTwo: 'ritmo in tre contro due', NoTonalContent: 'poche note tenute: solo batteria o rumore', AmbiguousKey: 'due tonalità quasi pari' };
+let durata = 12, ultimo = null, bpmMostrato = null, rotB = 0, toastT = 0;
+const toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('su'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('su'), 3200); };
+const testo = (b) => b.toFixed(1).replace('.', ',').replace(/,0$/, '');
+
+// il quadrante: 12 spicchi fuori (B) e 12 dentro (A), come nell'app
+(() => { const arco = (r1, r2, a0, a1) => { const p = (r, a) => (128 + r * Math.sin(a)).toFixed(2) + ' ' + (128 - r * Math.cos(a)).toFixed(2);
+    return 'M' + p(r2, a0) + 'A' + r2 + ' ' + r2 + ' 0 0 1 ' + p(r2, a1) + 'L' + p(r1, a1) + 'A' + r1 + ' ' + r1 + ' 0 0 0 ' + p(r1, a0) + 'Z'; };
+  let h = ''; for (let n = 1; n <= 12; n++) { const a0 = ((n - 1) * 30 - 14) * Math.PI / 180, a1 = ((n - 1) * 30 + 14) * Math.PI / 180;
+    h += '<path class="seg" data-k="' + n + 'B" d="' + arco(112, 124, a0, a1) + '"/><path class="seg" data-k="' + n + 'A" d="' + arco(98, 110, a0, a1) + '"/>'; }
+  $('camB').innerHTML = h; $('sicuraB').innerHTML = '<i></i>'.repeat(10);
+  const s = $('rifK'); s.innerHTML = '<option value="">Non so</option>' + Object.keys(NOMI_K).sort((a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b)).map(k => '<option value="' + k + '">' + k + ' · ' + NOMI_K[k] + '</option>').join(''); })();
+const vicine = (k) => { const n = parseInt(k, 10), l = k.slice(-1); return [((n + 10) % 12 + 1) + l, (n % 12 + 1) + l, n + (l === 'A' ? 'B' : 'A')]; };
+function ruota(k) {
+  $('camB').querySelectorAll('.seg').forEach(s => { s.classList.toggle('on', s.dataset.k === k); s.classList.toggle('vic', !!k && vicine(k).includes(s.dataset.k)); });
+  if (!k) { $('puntaB').textContent = '▼'; return; }
+  const n = parseInt(k, 10); let d = -(n - 1) * 30 - rotB; d = ((d % 360) + 540) % 360 - 180; rotB += d;
+  $('camB').style.transform = 'rotate(' + rotB + 'deg)'; $('puntaB').textContent = '▼ ' + k;
+}
+function tacche(n) { $('sicuraB').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i < n)); }
+
+// ---------- ascolto dal microfono
+let ctx = null, stream = null, nodo = null, analyser = null, rafS = 0, inAscolto = false;
+$('durata').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b || inAscolto) return; durata = +b.dataset.s;
+  $('durata').querySelectorAll('[data-s]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+function disegnaSpettro() {
+  const c = $('spettro'), w = c.clientWidth, h = c.clientHeight, dpr = devicePixelRatio || 1;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  if (analyser) { const d = new Uint8Array(analyser.frequencyBinCount); analyser.getByteFrequencyData(d);
+    const n = 48, bw = w / n; g.fillStyle = '#39FF14'; g.shadowColor = '#39FF14'; g.shadowBlur = 6;
+    for (let i = 0; i < n; i++) { const lo = Math.floor(Math.pow(i / n, 2) * d.length * .5), hi = Math.max(lo + 1, Math.floor(Math.pow((i + 1) / n, 2) * d.length * .5));
+      let m = 0; for (let k = lo; k < hi; k++) m = Math.max(m, d[k]); const bh = Math.max(1, m / 255 * h); g.globalAlpha = .35 + .65 * m / 255; g.fillRect(i * bw + 1, h - bh, bw - 2, bh); } }
+  if (inAscolto) rafS = requestAnimationFrame(disegnaSpettro);
+}
+async function ascolta() {
+  if (inAscolto) { ferma(true); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Questo browser non dà il microfono alle pagine'); return; }
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) { toast('Il microfono è bloccato: consentilo a Safari per questa pagina e riprova'); return; }
+  const rate = ctx.sampleRate, serve = Math.round(durata * rate), pezzi = []; let presi = 0;
+  const src = ctx.createMediaStreamSource(stream); analyser = ctx.createAnalyser(); analyser.fftSize = 2048; analyser.smoothingTimeConstant = .7;
+  nodo = ctx.createScriptProcessor(4096, 1, 1); const muto = ctx.createGain(); muto.gain.value = 0;
+  src.connect(analyser); src.connect(nodo); nodo.connect(muto); muto.connect(ctx.destination);
+  inAscolto = true; $('ascB').textContent = 'Ferma'; $('mezzoB').disabled = $('doppioB').disabled = true; $('dettagli').hidden = true; $('prova').hidden = true;
+  $('numB').className = ''; $('numB').textContent = '…'; tacche(0); ruota(''); $('battB').classList.remove('va'); $('chiaveB').textContent = 'Ascolto';
+  disegnaSpettro();
+  nodo.onaudioprocess = (e) => {
+    if (!inAscolto) return;
+    const d = e.inputBuffer.getChannelData(0); pezzi.push(new Float32Array(d)); presi += d.length;
+    const sec = Math.min(durata, presi / rate);
+    $('arcoB').setAttribute('stroke-dasharray', (sec / durata * 503).toFixed(1) + ' 503');
+    $('sicuroB').textContent = 'Ascolto ' + Math.floor(sec) + ' / ' + durata + ' s · tieni il telefono vicino alla cassa';
+    if (presi >= serve) { const tutto = new Float32Array(presi); let o = 0; for (const p of pezzi) { tutto.set(p, o); o += p.length; } ferma(false); calcola(tutto.subarray(0, serve), rate, 'Microfono'); }
+  };
+}
+function ferma(annulla) {
+  inAscolto = false; cancelAnimationFrame(rafS);
+  try { nodo && nodo.disconnect(); } catch (e) {} nodo = null; analyser = null;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  $('ascB').textContent = 'Ascolta'; disegnaSpettro();
+  if (annulla) { $('numB').textContent = '—'; $('arcoB').setAttribute('stroke-dasharray', '0 503'); $('chiaveB').textContent = 'Tocca Ascolta'; $('sicuroB').textContent = 'Ascolto fermato'; }
+}
+$('ascB').onclick = ascolta;
+
+// ---------- il calcolo (in un lavoratore a parte, se c'è)
+let lavoro = null; try { lavoro = new Worker('lavoro.js'); } catch (e) { lavoro = null; }
+function calcola(campioni, rate, fonte) {
+  $('numB').textContent = '…'; $('chiaveB').textContent = 'Calcolo'; $('sicuroB').textContent = 'Leggo battiti e note, sul telefono';
+  const fine = (r) => mostra(r, rate, fonte, campioni.length / rate);
+  if (lavoro) { lavoro.onmessage = (e) => fine(e.data); lavoro.onerror = () => { lavoro = null; setTimeout(() => fine(Disctale.analizza(campioni, rate)), 30); };
+    lavoro.postMessage({ campioni, rate }); }
+  else setTimeout(() => fine(Disctale.analizza(campioni, rate)), 30);
+}
+function mostra(r, rate, fonte, sec) {
+  const t = r.tempo, k = r.tonalita, codice = k.no ? '' : Disctale.codice(k.tonica, k.modo);
+  ultimo = { ora: new Date(), fonte, sec, bpm: t.no ? null : t.bpm, sicT: t.no ? null : t.sicurezza, perT: t.no || '', key: codice, sicK: k.no ? null : k.sicurezza, perK: k.no || '', ms: r.ms };
+  bpmMostrato = ultimo.bpm;
+  if (t.no) { $('numB').textContent = 'NON SICURO'; $('numB').className = 'no'; $('battB').classList.remove('va'); tacche(0); $('arcoB').setAttribute('stroke-dasharray', '0 503'); }
+  else { $('numB').textContent = testo(t.bpm); $('numB').className = $('numB').textContent.length > 3 ? 'lungo' : ''; tacche(Math.max(1, Math.round(t.sicurezza * 10)));
+    $('arcoB').setAttribute('stroke-dasharray', (Math.min(t.bpm, 200) / 200 * 503).toFixed(1) + ' 503');
+    $('battB').style.setProperty('--dt', (60 / t.bpm).toFixed(3) + 's'); $('battB').classList.add('va'); }
+  ruota(codice);
+  const righe = [];
+  if (t.no) righe.push('BPM non sicuro: ' + PERCHE[t.no] + (t.candidato ? ' (forse ' + testo(t.candidato) + ' o ' + testo(t.candidato * 2) + ')' : ''));
+  if (k.no) righe.push('Tonalità non sicura: ' + PERCHE[k.no]);
+  $('chiaveB').textContent = codice ? codice + ' · ' + NOMI_K[codice] : (t.no ? 'Non sicuro' : 'Tonalità incerta');
+  $('sicuroB').textContent = righe.length ? righe.join(' · ') : 'Letto · si mixa con ' + vicine(codice).join(' · ');
+  $('mezzoB').disabled = $('doppioB').disabled = !bpmMostrato;
+  $('dettagli').hidden = false; $('prova').hidden = false; dettagli(r, rate); $('rifB').value = ''; $('rifK').value = '';
+}
+function dettagli(r, rate) {
+  // attacchi del suono con la griglia del battito trovato
+  const c = $('grafico'), w = c.clientWidth, h = c.clientHeight, dpr = devicePixelRatio || 1; c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const env = r.tempo.inviluppo, fps = r.tempo.fps;
+  if (env && env.length) {
+    const vis = Math.min(env.length, Math.round(fps * 8)), x0 = Math.floor((env.length - vis) / 2); let mx = 0; for (let i = 0; i < vis; i++) mx = Math.max(mx, env[x0 + i]);
+    if (r.tempo.bpm) { const per = 60 / r.tempo.bpm * fps; g.strokeStyle = 'rgba(255,255,255,.22)'; g.setLineDash([2, 4]);
+      let best = 0, bs = -1; for (let s = 0; s < per; s += 1) { let v = 0; for (let k = s; k < vis; k += per) v += env[x0 + Math.round(k)] || 0; if (v > bs) { bs = v; best = s; } }
+      for (let k = best; k < vis; k += per) { const x = k / vis * w; g.beginPath(); g.moveTo(x, 4); g.lineTo(x, h - 4); g.stroke(); } g.setLineDash([]); }
+    g.strokeStyle = '#39FF14'; g.lineWidth = 1.4; g.shadowColor = '#39FF14'; g.shadowBlur = 5; g.beginPath();
+    for (let i = 0; i < vis; i++) { const x = i / vis * w, y = h - 4 - (mx > 0 ? env[x0 + i] / mx : 0) * (h - 10); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); g.shadowBlur = 0;
+  }
+  // le 12 caselle delle note
+  const ch = r.tonalita.cromatico || []; const m = Math.max(...ch, 1e-9), ord = ch.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3).map(x => x[1]);
+  $('cromatico').innerHTML = NOTE.map((n, i) => '<div><i class="' + (ord.includes(i) && ch[i] > 0 ? 'forte' : '') + '" style="height:' + Math.max(2, (ch[i] || 0) / m * 100) + '%"></i><span>' + n.replace('♭', 'b').replace('♯', '#') + '</span></div>').join('');
+  const cl = r.tonalita.classifica || [];
+  $('classifica').innerHTML = cl.length ? cl.slice(0, 3).map(f => { const k = Disctale.codice(f.tonic, f.modo); return '<div><span>' + k + ' ' + NOMI_K[k] + '</span><s><i style="width:' + Math.max(0, f.r) * 100 + '%"></i></s><span>' + f.r.toFixed(2) + '</span></div>'; }).join('') : '<div><span>—</span><s></s><span></span></div>';
+  const tt = r.tempo, kk = r.tonalita, cella = (b, s) => '<div><b>' + b + '</b><span>' + s + '</span></div>';
+  $('numeri').innerHTML = cella(tt.sicurezza != null ? Math.round(tt.sicurezza * 100) + '%' : '—', 'chiarezza del battito') + cella(kk.margine != null ? kk.margine.toFixed(3) : '—', 'distacco tonalità (serve 0,120)')
+    + cella(kk.note != null ? kk.note.toFixed(1).replace('.', ',') : '—', 'note distinte (servono 3)') + cella((r.ms != null ? r.ms : '—') + ' ms', 'tempo di calcolo');
+}
+$('mezzoB').onclick = () => { if (!bpmMostrato) return; bpmMostrato /= 2; $('numB').textContent = testo(bpmMostrato); $('numB').className = $('numB').textContent.length > 3 ? 'lungo' : ''; $('battB').style.setProperty('--dt', (60 / bpmMostrato).toFixed(3) + 's'); $('sicuroB').textContent = 'Corretto a mano: metà'; };
+$('doppioB').onclick = () => { if (!bpmMostrato) return; bpmMostrato *= 2; $('numB').textContent = testo(bpmMostrato); $('numB').className = $('numB').textContent.length > 3 ? 'lungo' : ''; $('battB').style.setProperty('--dt', (60 / bpmMostrato).toFixed(3) + 's'); $('sicuroB').textContent = 'Corretto a mano: doppio'; };
+
+// ---------- un file dal telefono: 30 secondi dal centro
+$('fileA').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); const buf = await ctx.decodeAudioData(await f.arrayBuffer());
+    const rate = buf.sampleRate, n = buf.length, len = Math.min(n, Math.round(30 * rate)), da = Math.max(0, Math.floor((n - len) / 2)), mono = new Float32Array(len);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) mono[i] += d[da + i] / buf.numberOfChannels; }
+    $('disco').value = f.name.replace(/\.[^.]+$/, ''); calcola(mono, rate, 'File');
+  } catch (er) { toast('Questo file audio non si legge'); }
+};
+
+// ---------- prove segnate (restano su questo telefono)
+let prove = []; try { prove = JSON.parse(localStorage.getItem('vh-prove-bpm') || '[]'); } catch (e) { prove = []; }
+const salva = () => { try { localStorage.setItem('vh-prove-bpm', JSON.stringify(prove)); } catch (e) {} };
+function esitoB(b, rif) { if (b == null) return ['NON DATO', 'nd']; if (!rif) return ['—', 'nd']; if (Math.abs(b - rif) <= 1) return ['GIUSTO', 'ok'];
+  if (Math.abs(b * 2 - rif) <= 2) return ['METÀ', 'mez']; if (Math.abs(b / 2 - rif) <= 1) return ['DOPPIO', 'mez']; return ['SBAGLIATO', 'ko']; }
+function esitoK(k, rif) { if (!k) return ['NON DATA', 'nd']; if (!rif) return ['—', 'nd']; if (k === rif) return ['ESATTA', 'ok'];
+  const n1 = parseInt(k), n2 = parseInt(rif), l1 = k.slice(-1), l2 = rif.slice(-1);
+  if (n1 === n2) return ['RELATIVA', 'mez']; if (l1 === l2 && (Math.abs(n1 - n2) === 1 || Math.abs(n1 - n2) === 11)) return ['VICINA', 'mez']; return ['SBAGLIATA', 'ko']; }
+function disegnaProve() {
+  const conB = prove.filter(p => p.rifB), datiB = conB.filter(p => p.bpm != null), giustiB = datiB.filter(p => esitoB(p.bpm, p.rifB)[1] === 'ok').length;
+  const conK = prove.filter(p => p.rifK), datiK = conK.filter(p => p.key), esatteK = datiK.filter(p => p.key === p.rifK).length;
+  $('somma').innerHTML = '<div><b>' + giustiB + '/' + datiB.length + '</b><span>BPM giusti tra quelli dati · ' + (conB.length - datiB.length) + ' non dati</span></div>'
+    + '<div><b>' + esatteK + '/' + datiK.length + '</b><span>tonalità esatte tra quelle date · ' + (conK.length - datiK.length) + ' non date</span></div>';
+  $('righe').innerHTML = prove.length ? '' : '<div style="font-size:13px;color:var(--muto)">Ancora nessuna prova: ascolta un disco, poi scrivi BPM e tonalità giusti e tocca Segna.</div>';
+  prove.slice().reverse().forEach(p => { const eb = esitoB(p.bpm, p.rifB), ek = esitoK(p.key, p.rifK), d = document.createElement('div'); d.className = 'riga';
+    d.innerHTML = '<div class="tx"><b></b><span></span><span style="display:flex;gap:6px;flex-wrap:wrap;margin-top:3px"><em class="esito ' + eb[1] + '">BPM ' + eb[0] + '</em><em class="esito ' + ek[1] + '">TONALITÀ ' + ek[0] + '</em></span></div><time></time>';
+    d.querySelector('b').textContent = p.disco || 'Disco senza nome';
+    d.querySelector('.tx > span').textContent = (p.bpm != null ? testo(p.bpm) + ' BPM' : 'BPM non dato') + ' · ' + (p.key || 'tonalità non data') + ' · rif. ' + (p.rifB || '—') + ' / ' + (p.rifK || '—') + ' · ' + p.fonte + ' ' + Math.round(p.sec) + ' s';
+    d.querySelector('time').textContent = new Date(p.ora).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }); $('righe').appendChild(d); });
+}
+$('segna').onclick = () => {
+  if (!ultimo) return; const rifB = parseFloat(($('rifB').value || '').replace(',', '.')) || null, rifK = $('rifK').value || null;
+  prove.push({ ...ultimo, ora: ultimo.ora.toISOString(), disco: $('disco').value.trim(), rifB, rifK }); salva(); disegnaProve(); $('prova').hidden = true; toast('Segnata');
+};
+$('copia').onclick = async () => {
+  const testa = 'ora\tdisco\tfonte\tsecondi\tbpm\tsicurezza\tbpm_giusto\tesito_bpm\tperche_bpm\ttonalita\tdistacco\ttonalita_giusta\tesito_tonalita\tperche_tonalita\tms';
+  const righe = prove.map(p => [p.ora, p.disco, p.fonte, Math.round(p.sec), p.bpm != null ? p.bpm.toFixed(2) : '', p.sicT != null ? p.sicT.toFixed(3) : '', p.rifB || '', esitoB(p.bpm, p.rifB)[0], p.perT, p.key, p.sicK != null ? p.sicK.toFixed(3) : '', p.rifK || '', esitoK(p.key, p.rifK)[0], p.perK, p.ms].join('\t'));
+  try { await navigator.clipboard.writeText([testa].concat(righe).join('\n')); toast('Copiati ' + prove.length + ' risultati: incollali a Claude'); } catch (e) { toast('Non riesco a copiare: tieni premuto e copia a mano'); }
+};
+$('svuota').onclick = () => { if (!prove.length) return; if (!confirm('Cancellare tutte le prove segnate su questo telefono?')) return; prove = []; salva(); disegnaProve(); };
+$('guidaB').onclick = () => { $('foglio').hidden = false; };
+$('chiudiF').onclick = () => { $('foglio').hidden = true; };
+$('foglio').onclick = (e) => { if (e.target === $('foglio')) $('foglio').hidden = true; };
+disegnaProve(); disegnaSpettro();
+}
+</script>
+</body>
+</html>
