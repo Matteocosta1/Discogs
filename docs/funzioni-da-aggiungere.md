@@ -16,4 +16,12 @@ Dettate a voce da Alessandro con JARVIS, da leggere insieme a docs/strategia-vs-
 
 ## 4. BPM
 - Strumento semplice per misurare i BPM, pensato per il digging (capire cosa si ha tra le mani).
-- Il mini mix è da valutare: non serve rincorrere Disctale sul terreno DJ.
+- Il mini mix era "da valutare", ma vedi la regola Disctale qui sotto: se Disctale lo ha, lo facciamo anche noi, quindi passa a "da fare".
+
+## 5. Regola Disctale
+- Se Disctale ha una funzione (mini mix compreso), la mettiamo anche noi, fatta meglio, in stile Discosizer.
+
+## 6. Mini JARVIS per la navigazione
+- Versione piccolissima di JARVIS, solo per muoversi dentro l'applicazione, agile.
+- Il carattere lo forma Alessandro (come per il clone di Messina), senza emotività e senza il resto di JARVIS.
+- Nota di JARVIS: valutare prima una navigazione a regole nell'app, con l'intelligenza solo per le frasi non capite.
