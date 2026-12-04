@@ -33,3 +33,4 @@ Dettate a voce da Alessandro con JARVIS, da leggere insieme a docs/strategia-vs-
 - Prendere: l'idea e la logica di stima di BPM e tonalità, utile per lo strumento BPM semplice (punto 4).
 - Lasciare: tutto ciò che è server e riconoscimento dei brani sconosciuti. Non è l'app, e per Vinyl Hustler i BPM restano uno strumento semplice di digging, non una sezione da DJ.
 - Da fare con Code: leggere il repository, dire cosa vale la pena portare e cosa rifare meglio, in stile Discosizer.
+8. Shazam deve riconoscere anche i vinili che suonano in negozio.
