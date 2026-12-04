@@ -17,6 +17,7 @@ Dettate a voce da Alessandro con JARVIS, da leggere insieme a docs/strategia-vs-
 ## 4. BPM
 - Strumento semplice per misurare i BPM, pensato per il digging (capire cosa si ha tra le mani).
 - Deve funzionare anche senza Internet: il calcolo avviene sul telefono, senza server (nei negozi e nei mercatini spesso non c'è rete).
+- Il BPM si può misurare anche battendo il tempo col dito (tap tempo): l'utente tocca a ritmo e l'app ne ricava la media.
 - Mini mix: da valutare. Verificato il 4 dic 2026: Disctale non ha il mini mix (né sul sito né nel codice pubblico), quindi non rientra nella regola Disctale.
 
 ## 5. Regola Disctale
