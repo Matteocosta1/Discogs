@@ -16,6 +16,7 @@ Dettate a voce da Alessandro con JARVIS, da leggere insieme a docs/strategia-vs-
 
 ## 4. BPM
 - Strumento semplice per misurare i BPM, pensato per il digging (capire cosa si ha tra le mani).
+- Deve funzionare anche senza Internet: il calcolo avviene sul telefono, senza server (nei negozi e nei mercatini spesso non c'è rete).
 - Il mini mix era "da valutare", ma vedi la regola Disctale qui sotto: se Disctale lo ha, lo facciamo anche noi, quindi passa a "da fare".
 
 ## 5. Regola Disctale
