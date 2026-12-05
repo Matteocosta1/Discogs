@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>YouTube · Prova vera</title>
+<style>
+:root{color-scheme:dark;--glow:#39FF14;--verde:#0AED0C;--muto:#8E8E93;--rosso:#FF453A;--mono:ui-monospace,"SF Mono",Menlo,monospace;--sans:-apple-system,"SF Pro Text",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:#000;color:#fff;font:16px/1.45 var(--sans);-webkit-text-size-adjust:100%;overflow-x:clip}
+body{padding:calc(env(safe-area-inset-top,0px) + 14px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 28px) max(16px,env(safe-area-inset-left,0px))}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 50% 0%,rgba(57,255,20,.14),transparent 60%),linear-gradient(rgba(57,255,20,.045) 1px,transparent 1px) 0 0/22px 22px,linear-gradient(90deg,rgba(57,255,20,.045) 1px,transparent 1px) 0 0/22px 22px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.colonna{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.etiO{font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:1.6px;color:var(--glow)}
+.etiO.muto{color:var(--muto)}
+.testa{display:flex;align-items:center;gap:12px}
+.anello{width:38px;height:38px;border-radius:50%;position:relative;display:grid;place-items:center;color:var(--glow);flex:none;box-shadow:0 0 16px rgba(57,255,20,.25)}
+.anello::before{content:"";position:absolute;inset:0;border-radius:50%;border:1px solid rgba(57,255,20,.3)}
+.anello::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid transparent;border-top-color:var(--glow);animation:gira 3s linear infinite}
+.anello svg{width:18px;height:18px}
+@keyframes gira{to{transform:rotate(360deg)}}
+.testa h1{margin:0;font:700 22px var(--mono);letter-spacing:5px;color:var(--glow);text-shadow:0 0 12px rgba(57,255,20,.5)}
+.testa .sub{display:block;font:700 9px var(--mono);letter-spacing:1.6px;color:var(--muto);margin-top:2px}
+.vetro{position:relative;background:linear-gradient(180deg,rgba(57,255,20,.07),rgba(57,255,20,.015) 40%,rgba(57,255,20,.04)),rgba(7,15,9,.9);border:1px solid rgba(57,255,20,.3);border-radius:16px;overflow:hidden;padding:14px;display:flex;flex-direction:column;gap:12px}
+.vetro::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(57,255,20,.035) 0 1px,transparent 1px 3px)}
+.vetro>*{position:relative}
+.tO{min-height:44px;border-radius:10px;background:transparent;border:1.5px solid var(--verde);color:var(--verde);font-size:15px;font-weight:600;padding:0 14px}
+.tO:active{background:rgba(10,237,12,.15)}
+.tO:disabled{opacity:.35}
+.riga{display:flex;gap:8px;align-items:flex-end}
+.riga>.campo{flex:1}
+.campo{display:flex;flex-direction:column;gap:5px}
+.campo label{font:700 9px var(--mono);letter-spacing:1.4px;color:var(--muto)}
+.campo input{min-height:44px;border-radius:10px;border:1px solid rgba(57,255,20,.35);background:rgba(0,0,0,.5);padding:0 12px;font-size:16px;color:#fff;width:100%}
+.video{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#050806;border:1px solid rgba(57,255,20,.2);display:grid;place-items:center}
+.video>div,.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.video span{font:700 10px var(--mono);letter-spacing:1.5px;color:var(--muto);text-align:center;padding:0 16px}
+.scatti{display:flex;border:1px solid rgba(57,255,20,.3);border-radius:10px;overflow:hidden}
+.scatti button{flex:1;height:42px;background:transparent;border:none;color:var(--muto);font:700 13px var(--mono)}
+.scatti button+button{border-left:1px solid rgba(57,255,20,.3)}
+.scatti button[aria-pressed=true]{color:var(--glow);background:rgba(57,255,20,.1);box-shadow:inset 0 0 0 1px var(--glow)}
+.numeri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.numeri div{display:flex;flex-direction:column;align-items:center;gap:3px;padding:11px 4px 10px;background:#0c120e;border:1px solid rgba(57,255,20,.18);border-radius:12px}
+.numeri b{font:700 19px var(--mono);color:var(--glow);white-space:nowrap;overflow:hidden;max-width:100%;font-variant-numeric:tabular-nums}
+.numeri span{font-size:12px;color:var(--muto)}
+.stato{font:700 10px var(--mono);letter-spacing:1.2px;color:var(--muto);min-height:14px}
+.pad{height:120px;border-radius:14px;border:1.5px solid rgba(57,255,20,.5);background:rgba(0,0,0,.4);color:var(--glow);font:700 14px var(--mono);letter-spacing:3px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.pad.colpo{background:rgba(57,255,20,.14)}
+.registro{display:flex;flex-direction:column}
+.registro div{display:flex;gap:10px;padding:9px 0;border-top:1px solid rgba(255,255,255,.07);font-size:13px}
+.registro div:first-child{border-top:none}
+.registro time{font:700 11px var(--mono);color:var(--glow);flex:none;padding-top:1px}
+.vuoto{font-size:13px;color:var(--muto)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translate(-50%,20px);opacity:0;transition:.25s;background:rgba(7,15,9,.95);border:1px solid rgba(57,255,20,.45);color:#fff;font-size:14px;padding:10px 14px;border-radius:12px;max-width:min(92vw,420px);text-align:center;z-index:9;pointer-events:none}
+.toast.su{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<main class="colonna">
+  <header class="testa">
+    <div class="anello" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l2-6 4 12 3-9 2 3h4"/></svg></div>
+    <div><h1>YOUTUBE</h1><span class="sub">VINYL HUSTLER · PROVA VERA · SOLO STRUMENTI UFFICIALI</span></div>
+  </header>
+
+  <section class="vetro" aria-label="Video">
+    <span class="etiO">VIDEO</span>
+    <div class="riga"><div class="campo"><label for="link">LINK YOUTUBE (ANCHE DA DISCOGS)</label><input id="link" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…"></div><button class="tO" id="carica">Carica</button></div>
+    <div class="video" id="video"><span>Incolla un link e tocca Carica</span></div>
+    <span class="etiO muto" id="etiScatti">VELOCITÀ CHE YOUTUBE DÀ PER QUESTO VIDEO</span>
+    <div class="scatti" id="scatti"><button disabled>—</button></div>
+    <div class="numeri"><div><b id="nBpm">—</b><span>BPM</span></div><div><b id="nVel">1×</b><span>Velocità</span></div><div><b id="nOra">—</b><span>BPM ora</span></div></div>
+    <div class="stato" id="statoV">IL LETTORE È QUELLO UFFICIALE: LA TONALITÀ RESTA FERMA</div>
+  </section>
+
+  <section class="vetro" aria-label="Microfono">
+    <span class="etiO">MICROFONO</span>
+    <button class="tO" id="ascolta">Ascolta 12 secondi</button>
+    <div class="numeri"><div><b id="mBpm">—</b><span>BPM</span></div><div><b id="mKey">—</b><span>Tonalità</span></div><div><b id="mSec">0 s</b><span>Ascolto</span></div></div>
+    <div class="stato" id="statoM">FAI SUONARE IL VIDEO, QUI O DA UN ALTRO DISPOSITIVO</div>
+  </section>
+
+  <section class="vetro" aria-label="Battito a mano">
+    <span class="etiO">A MANO</span>
+    <button class="pad" id="pad">TOCCA A TEMPO</button>
+    <div class="numeri"><div><b id="tBpm">—</b><span>BPM</span></div><div><b id="tN">0</b><span>Tocchi</span></div><div><b id="tSc">—</b><span>Scarto ms</span></div></div>
+  </section>
+
+  <section class="vetro" aria-label="Deezer">
+    <span class="etiO">DEEZER · CAMPO BPM</span>
+    <div class="campo"><label for="dArt">ARTISTA</label><input id="dArt" autocomplete="off"></div>
+    <div class="riga"><div class="campo"><label for="dTit">TITOLO</label><input id="dTit" autocomplete="off"></div><button class="tO" id="dCerca">Cerca</button></div>
+    <div class="numeri"><div><b id="dBpm">—</b><span>BPM Deezer</span></div><div><b id="dId">—</b><span>Brano</span></div><div><b id="dPrev">—</b><span>Anteprima</span></div></div>
+    <div class="stato" id="statoD">SOLO I DATI: L'AUDIO DI DEEZER QUI NON SI TOCCA</div>
+  </section>
+
+  <section class="vetro" aria-label="Registro">
+    <div class="riga" style="align-items:center"><span class="etiO" style="flex:1">REGISTRO</span><button class="tO" id="copia" disabled>Copia</button></div>
+    <div class="registro" id="registro"><span class="vuoto">Le prove compaiono qui. Con Copia le incolla nella chat.</span></div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="analisi.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const f1 = (x) => (Math.round(x * 10) / 10).toFixed(1).replace('.', ',').replace(/,0$/, '');
+let toastT = 0; const toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('su'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('su'), 3200); };
+const PERCHE = { TooShort: 'troppo corto', Silent: 'silenzio: alza il volume', InvalidInput: 'audio non leggibile', NoSteadyPulse: 'nessun battito regolare', UnstableTempo: 'il tempo cambia',
+  DoubleOrHalfTime: 'doppio o metà', ThreeAgainstTwo: 'tre contro due', NoTonalContent: 'poche note tenute', AmbiguousKey: 'due tonalità quasi pari' };
+
+// ---------- registro: ogni prova una riga, da copiare nella chat
+const prove = [];
+function segna(cosa) {
+  const ora = new Date(); prove.unshift({ ora, cosa });
+  const R = $('registro'); R.innerHTML = '';
+  prove.forEach(p => { const d = document.createElement('div'); const t = document.createElement('time'); t.textContent = p.ora.toTimeString().slice(0, 8); const s = document.createElement('span'); s.textContent = p.cosa; d.append(t, s); R.appendChild(d); });
+  $('copia').disabled = false;
+}
+$('copia').onclick = async () => {
+  const testo = 'PROVA YOUTUBE · ' + navigator.userAgent + '\n' + prove.slice().reverse().map(p => p.ora.toTimeString().slice(0, 8) + ' · ' + p.cosa).join('\n');
+  try { await navigator.clipboard.writeText(testo); toast('Copiato: incollalo nella chat'); } catch (e) { toast('Copia non riuscita: tieni premuto sul registro e copia a mano'); }
+};
+
+// ---------- BPM di riferimento: dal microfono, dai tocchi o scritto a mano
+let bpmRif = null, video = null, idVideo = '';
+function mettiBpm(b, da) { bpmRif = b; aggiornaVideo(); if (da) toast('BPM ' + f1(b) + ' preso ' + da); }
+function aggiornaVideo() {
+  const r = video && video.getPlaybackRate ? video.getPlaybackRate() || 1 : 1;
+  $('nBpm').textContent = bpmRif ? f1(bpmRif) : '—';
+  $('nVel').textContent = String(r).replace('.', ',') + '×';
+  $('nOra').textContent = bpmRif ? f1(bpmRif * r) : '—';
+}
+
+// ---------- YouTube: il lettore ufficiale, la velocità solo con setPlaybackRate e solo tra quelle che YouTube dà
+function idDa(s) {
+  s = (s || '').trim(); if (/^[\w-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/); return m ? m[1] : '';
+}
+let apiPronta = null;
+function caricaApi() {
+  if (apiPronta) return apiPronta;
+  apiPronta = new Promise((ok, no) => {
+    window.onYouTubeIframeAPIReady = () => ok();
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => no(); document.head.appendChild(s);
+  });
+  return apiPronta;
+}
+function scatti() {
+  const L = $('scatti'); L.innerHTML = '';
+  const rr = video && video.getAvailablePlaybackRates ? video.getAvailablePlaybackRates() || [1] : [1], ora = video.getPlaybackRate ? video.getPlaybackRate() : 1;
+  rr.forEach(r => { const b = document.createElement('button'); b.textContent = String(r).replace('.', ','); b.setAttribute('aria-pressed', r === ora);
+    b.onclick = () => { video.setPlaybackRate(r); }; L.appendChild(b); });
+  $('etiScatti').textContent = 'VELOCITÀ CHE YOUTUBE DÀ PER QUESTO VIDEO · ' + rr.length;
+  return rr;
+}
+$('carica').onclick = async () => {
+  const id = idDa($('link').value); if (!id) { toast('Link non riconosciuto: incolla il link del video'); return; }
+  try { await caricaApi(); } catch (e) { toast('YouTube non risponde: controlla la connessione'); return; }
+  idVideo = id; $('video').innerHTML = '<div id="lettoreYT"></div>';
+  video = new YT.Player('lettoreYT', { videoId: id, playerVars: { playsinline: 1, rel: 0 },
+    events: {
+      onReady: () => { const rr = scatti(); aggiornaVideo(); segna('Video ' + id + ' · velocità date da YouTube: ' + rr.join(' · ')); },
+      onStateChange: (e) => { if (e.data === YT.PlayerState.PLAYING) scatti(); },
+      onPlaybackRateChange: (e) => { scatti(); aggiornaVideo(); segna('Video ' + id + ' · velocità confermata da YouTube: ' + e.data + '×' + (bpmRif ? ' · BPM ' + f1(bpmRif) + ' → ' + f1(bpmRif * e.data) : '')); },
+      onError: (e) => { toast('YouTube non fa suonare questo video qui (errore ' + e.data + ')'); segna('Video ' + id + ' · errore YouTube ' + e.data); }
+    } });
+};
+
+// ---------- microfono: 12 secondi, poi il motore di Disctale (disctale-key, tradotto in JavaScript)
+let ctx = null, stream = null, nodo = null, inAscolto = false;
+const DURATA = 12;
+async function ascolta() {
+  if (inAscolto) { ferma(); $('statoM').textContent = 'ASCOLTO FERMATO'; return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Questo browser non dà il microfono alle pagine'); return; }
+  const suonava = video && video.getPlayerState ? video.getPlayerState() === 1 : false, velo = video && video.getPlaybackRate ? video.getPlaybackRate() : 1;
+  try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) { toast('Il microfono è bloccato: consentilo a Safari per questa pagina'); return; }
+  const rate = ctx.sampleRate, serve = DURATA * rate, pezzi = []; let presi = 0;
+  const src = ctx.createMediaStreamSource(stream); nodo = ctx.createScriptProcessor(4096, 1, 1); const muto = ctx.createGain(); muto.gain.value = 0;
+  src.connect(nodo); nodo.connect(muto); muto.connect(ctx.destination);
+  inAscolto = true; $('ascolta').textContent = 'Ferma'; $('mBpm').textContent = '…'; $('mKey').textContent = '…';
+  setTimeout(() => { if (inAscolto && video && video.getPlayerState && suonava && video.getPlayerState() !== 1) segna('Microfono acceso: il video si è fermato da solo'); }, 1500);
+  nodo.onaudioprocess = (e) => {
+    if (!inAscolto) return;
+    const d = e.inputBuffer.getChannelData(0); pezzi.push(new Float32Array(d)); presi += d.length;
+    $('mSec').textContent = Math.min(DURATA, Math.floor(presi / rate)) + ' s';
+    if (presi >= serve) {
+      const tutto = new Float32Array(presi); let o = 0; for (const p of pezzi) { tutto.set(p, o); o += p.length; }
+      ferma(); calcola(tutto.subarray(0, serve), rate, { suonava, velo });
+    }
+  };
+  $('statoM').textContent = 'ASCOLTO · TIENI IL TELEFONO VICINO ALLA CASSA';
+}
+function ferma() { inAscolto = false; try { nodo && nodo.disconnect(); } catch (e) {} nodo = null; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } $('ascolta').textContent = 'Ascolta 12 secondi'; }
+$('ascolta').onclick = ascolta;
+let lavoro = null; try { lavoro = new Worker('lavoro.js'); } catch (e) { lavoro = null; }
+function calcola(campioni, rate, come) {
+  $('statoM').textContent = 'CALCOLO SUL TELEFONO';
+  const fine = (r) => {
+    const t = r.tempo, k = r.tonalita, kk = k.no ? null : Disctale.codice(k.tonica, k.modo);
+    $('mBpm').textContent = t.no ? '—' : f1(t.bpm); $('mKey').textContent = kk || '—';
+    $('statoM').textContent = (t.no ? 'BPM NON SICURO: ' + (PERCHE[t.no] || t.no).toUpperCase() : 'BPM LETTO') + ' · ' + (k.no ? 'TONALITÀ NON SICURA' : 'TONALITÀ LETTA');
+    if (!t.no) mettiBpm(come.suonava && come.velo !== 1 ? t.bpm / come.velo : t.bpm, come.suonava && come.velo !== 1 ? 'dal microfono (riportato a 1×)' : 'dal microfono');
+    segna('Microfono 12 s' + (idVideo ? ' · video ' + idVideo + (come.suonava ? ' in corso a ' + come.velo + '×' : ' fermo') : '') + ' · BPM ' + (t.no ? 'no (' + t.no + ')' : f1(t.bpm)) + ' · tonalità ' + (kk || 'no (' + k.no + ')') + ' · ' + (r.ms || 0) + ' ms');
+  };
+  if (lavoro) { lavoro.onmessage = (e) => fine(e.data); lavoro.onerror = () => { lavoro = null; setTimeout(() => fine(Disctale.analizza(campioni, rate)), 30); }; lavoro.postMessage({ campioni, rate }); }
+  else setTimeout(() => fine(Disctale.analizza(campioni, rate)), 30);
+}
+
+// ---------- a mano: una retta ai minimi quadrati sui tocchi (come la regola di Disctale sui battiti)
+let tocchi = [], tocchiT = 0;
+$('pad').addEventListener('pointerdown', (e) => {
+  e.preventDefault(); const t = performance.now(); if (tocchi.length && t - tocchi[tocchi.length - 1] > 2000) tocchi = [];
+  tocchi.push(t); if (tocchi.length > 16) tocchi.shift();
+  $('pad').classList.add('colpo'); setTimeout(() => $('pad').classList.remove('colpo'), 90);
+  $('tN').textContent = tocchi.length; if (tocchi.length < 4) { $('tBpm').textContent = '—'; return; }
+  const n = tocchi.length, mx = (n - 1) / 2, my = tocchi.reduce((a, x) => a + x, 0) / n; let sxy = 0, sxx = 0;
+  tocchi.forEach((x, i) => { sxy += (i - mx) * (x - my); sxx += (i - mx) ** 2; });
+  const per = sxy / sxx, q = my - per * mx, sc = Math.sqrt(tocchi.reduce((a, x, i) => a + (x - (q + per * i)) ** 2, 0) / n), b = 60000 / per;
+  $('tBpm').textContent = f1(b); $('tSc').textContent = Math.round(sc);
+  clearTimeout(tocchiT); tocchiT = setTimeout(() => { if (tocchi.length >= 8) { const v = video && video.getPlayerState && video.getPlayerState() === 1 ? video.getPlaybackRate() : 1; mettiBpm(b / v, 'dai tocchi');
+    segna('A mano · ' + n + ' tocchi · BPM ' + f1(b) + (v !== 1 ? ' (video a ' + v + '×, a 1× = ' + f1(b / v) + ')' : '') + ' · scarto ' + Math.round(sc) + ' ms'); } }, 2100);
+});
+
+// ---------- Deezer: solo il campo bpm del brano (API pubblica, JSONP)
+let nJ = 0;
+const jsonp = (url) => new Promise((ok, no) => { const cb = '__dz' + (++nJ), s = document.createElement('script'); const t = setTimeout(() => { delete window[cb]; s.remove(); no(new Error('tempo')); }, 9000);
+  window[cb] = (d) => { clearTimeout(t); delete window[cb]; s.remove(); ok(d); }; s.onerror = () => { clearTimeout(t); delete window[cb]; s.remove(); no(new Error('rete')); };
+  s.src = url + (url.includes('?') ? '&' : '?') + 'output=jsonp&callback=' + cb; document.head.appendChild(s); });
+$('dCerca').onclick = async () => {
+  const a = $('dArt').value.trim(), t = $('dTit').value.trim(); if (!a && !t) { toast('Scrivi artista e titolo'); return; }
+  $('statoD').textContent = 'CERCO SU DEEZER'; $('dBpm').textContent = '…';
+  try {
+    const q = (a ? 'artist:"' + a + '" ' : '') + (t ? 'track:"' + t + '"' : '');
+    const r = await jsonp('https://api.deezer.com/search?q=' + encodeURIComponent(q) + '&limit=1');
+    const x = r && r.data && r.data[0]; if (!x) { $('dBpm').textContent = '—'; $('dId').textContent = '—'; $('dPrev').textContent = '—'; $('statoD').textContent = 'NON TROVATO SU DEEZER'; segna('Deezer · ' + a + ' – ' + t + ' · non trovato'); return; }
+    const d = await jsonp('https://api.deezer.com/track/' + x.id);
+    const bpm = d && d.bpm ? +d.bpm : 0;
+    $('dBpm').textContent = bpm ? f1(bpm) : 'vuoto'; $('dId').textContent = x.id; $('dPrev').textContent = x.preview ? 'sì' : 'no';
+    $('statoD').textContent = (x.artist ? x.artist.name : '') + ' – ' + (x.title || '');
+    segna('Deezer · ' + (x.artist ? x.artist.name : a) + ' – ' + (x.title || t) + ' · BPM ' + (bpm ? f1(bpm) : 'vuoto') + ' · anteprima ' + (x.preview ? 'sì' : 'no'));
+    if (bpm) mettiBpm(bpm, 'da Deezer');
+  } catch (e) { $('dBpm').textContent = '—'; $('statoD').textContent = 'DEEZER NON RISPONDE'; segna('Deezer · nessuna risposta (' + e.message + ')'); }
+};
+</script>
+</body>
+</html>
