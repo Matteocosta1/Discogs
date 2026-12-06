@@ -8,7 +8,7 @@ import UIKit
 /// V104 · LO SCAFFALE 3D della Collection (al posto della Pila), come nel mock-up approvato:
 ///   le costine in fila su un arco leggero, con la riga verde dove poggiano;
 ///   due dita che si allargano: le costine girano e mostrano le copertine (stringendo tornano costine);
-///   i dischi si sfogliano al centro dello schermo: accanto al centro sono aperti e larghi, ai lati più chiusi e fitti;
+///   i dischi si sfogliano al centro dello schermo: al centro la costina di taglio, ai lati le copertine a 66° verso il centro;
 ///   un dito di lato: la fila segue il dito, lasciando continua con la spinta e si ferma su un disco;
 ///   tocco su una costina: si apre lì; tocco su una copertina: quel disco si sceglie.
 /// La scena è RealityKit; il movimento si calcola a ogni fotogramma (fino a 120 al secondo) fuori da SwiftUI.
@@ -116,7 +116,7 @@ import UIKit
     private let occhioY: Float = 0.04
     private var miraY: Float = -0.03
     private let pavimento: Float = -0.5
-    private let tn = Float(tan(17.0 * Double.pi / 180))
+    private let tn = Float(tan(11.0 * Double.pi / 180))
 
     // la vibrazione
     private let tic = UISelectionFeedbackGenerator()
@@ -126,7 +126,7 @@ import UIKit
 
     override init() {
         super.init()
-        camera.camera.fieldOfViewInDegrees = 34
+        camera.camera.fieldOfViewInDegrees = 22
         radice.addChild(camera)
     }
 
@@ -192,11 +192,11 @@ import UIKit
         W = size.width; H = size.height
         largo = W > H * 1.25
         let asp = Float(W / H)
-        let fH: Float = largo ? 0.74 : 0.5, fW: Float = largo ? 0.4 : 0.56
+        let fH: Float = largo ? 0.66 : 0.5, fW: Float = largo ? 0.4 : 0.56
         D = max(1 / (fH * 2 * tn), 1 / (fW * 2 * tn * asp))
-        miraY = largo ? -0.02 : -0.04
+        miraY = largo ? 0.03 : -0.04
         halfW = D * tn * asp
-        R = max(2.6, halfW * 1.9)
+        R = max(3.4, halfW * 3)
         pxU = Float(H) / (2 * D * tn)
         camera.look(at: SIMD3<Float>(0, miraY, 0), from: SIMD3<Float>(0, occhioY, D), relativeTo: nil)
         disegnaRiga()
@@ -326,7 +326,7 @@ import UIKit
         for i in 1..<max(1, n) {
             let muro = (misure[i - 1].z + misure[i].z) / 2 + 0.012
             let um = Float(i) - 0.5 - c
-            let vent: Float = abs(um) > 9 ? 0.3 : 0.3 + 0.34 * exp(-(um * um) / 5)
+            let vent: Float = abs(um) > 9 ? 0.27 : 0.27 + 0.15 * exp(-(um * um) / 3)
             pos[i] = pos[i - 1] + muro + (vent - muro) * a
         }
         let sh = ax - posA(pos, ai)
@@ -346,11 +346,11 @@ import UIKit
             for i in primo...ultimo {
                 let d = vivo(i)
                 let u = Float(i) - c
-                let o = abs(u) > 4 ? 0 : exp(-(u * u) / 0.45)
-                let base = 58 - 22 * exp(-(u * u) / 7)
+                let o = abs(u) > 4 ? 0 : exp(-(u * u) / 0.3)
+                let base = 66 - 3 * exp(-(u * u) / 7)
                 let angF = (base + (90 - base) * o) * .pi / 180
                 let ang = .pi / 2 + (angF - .pi / 2) * a
-                d.ry = (u >= 0 ? 1 : -1) * ang
+                d.ry = (u >= 0 ? -1 : 1) * ang              // le copertine guardano il centro, la costina sta sul bordo esterno
                 let xl = pos[i] + sd, th = xl / R
                 d.radice.position = SIMD3<Float>(R * sin(th), pavimento + d.h / 2, -R * (1 - cos(th)))
                 d.radice.orientation = simd_quatf(angle: d.ry + th * (1 - a), axis: SIMD3<Float>(0, 1, 0))
