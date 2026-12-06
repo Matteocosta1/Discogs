@@ -12,6 +12,26 @@ import UIKit
 ///   un dito di lato: la fila segue il dito, lasciando continua con la spinta e si ferma su un disco;
 ///   tocco su una costina: si apre lì; tocco su una copertina: quel disco si sceglie.
 /// La scena è RealityKit; il movimento si calcola a ogni fotogramma (fino a 120 al secondo) fuori da SwiftUI.
+/// V105 · lo stesso scaffale serve anche al Digging di Cerca: la scena lavora su `DiscoScaffale` (non più solo sui dischi
+/// della Collection), avvisa quando la fila si ferma e sa portare un disco al centro.
+
+// MARK: - Un disco per lo scaffale
+
+/// Quello che lo scaffale deve sapere di un disco: vale per la Collection e per il Digging.
+struct DiscoScaffale: Identifiable, Hashable {
+    let id: Int
+    let artista: String
+    let titolo: String
+    let etichetta: String
+    let formato: String
+    let copertina: URL?
+}
+
+extension DiscoColl {
+    var perScaffale: DiscoScaffale {
+        DiscoScaffale(id: id, artista: artista, titolo: titolo, etichetta: etichetta, formato: formato, copertina: copertina ?? miniatura)
+    }
+}
 
 // MARK: - Quello che la pagina vede
 
@@ -20,6 +40,8 @@ import UIKit
     var foco = 0
     /// true = copertine, false = costine.
     var copertine = false
+    /// La fila è ferma (né dito, né spinta, né assestamento).
+    var fermo = true
 }
 
 // MARK: - Un disco nella scena
@@ -87,12 +109,17 @@ import UIKit
     private var usi = 0                                    // in quante viste è a schermo (girando il telefono, per un attimo due)
 
     // i dischi
-    private(set) var dischi: [DiscoColl] = []
+    private(set) var dischi: [DiscoScaffale] = []
+    /// V105 · la fila si è fermata su questo disco (il Digging fa partire la sua traccia).
+    var fermato: (@MainActor (Int) -> Void)?
+    private var meta: Int?                                 // il disco chiesto con `porta` (vale fino alla prossima fermata)
+    private var senzaAvviso = false                        // la fila si riassesta perché è girato il telefono: non è una fermata
+    private var grandi: [Int: URL] = [:]                   // copertine migliori arrivate dopo (dalla scheda del disco)
     private var misure: [SIMD3<Float>] = []                 // larghezza, altezza, spessore
     private var posW: [Float] = []                         // le costine attaccate
     private var pos: [Float] = []                          // adesso
     private var vivi: [Int: DiscoScena] = [:]
-    private var inCarico: Set<Int> = []
+    private var inCarico: Set<URL> = []
     private static var copertine: [URL: TextureResource] = [:]
     private static var ordine: [URL] = []
     private static var colori: [URL: UIColor] = [:]
@@ -150,8 +177,22 @@ import UIKit
         link = nil
     }
 
-    func metti(_ nuovi: [DiscoColl]) {
-        guard nuovi.map(\.id) != dischi.map(\.id) else { return }
+    /// `copertine`: la prima volta parte con le copertine aperte sul primo disco (il Digging).
+    func metti(_ nuovi: [DiscoScaffale], copertine: Bool = false) {
+        let vecchi = dischi.map(\.id), ids = nuovi.map(\.id)
+        guard ids != vecchi else { return }
+        // V105 · dischi aggiunti in coda (le pagine dopo del Digging): la fila non si tocca, si allunga soltanto
+        if !vecchi.isEmpty, ids.count > vecchi.count, Array(ids.prefix(vecchi.count)) == vecchi {
+            for d in nuovi[vecchi.count...] {
+                let m = Self.misura(d.formato)
+                if let ultimo = misure.last, let x = posW.last { posW.append(x + (ultimo.z + m.z) / 2 + 0.012) } else { posW.append(0) }
+                misure.append(m)
+            }
+            dischi = nuovi
+            while pos.count < posW.count { pos.append((pos.last ?? 0) + 0.27) }     // il passo vero lo rifà `disponi`
+            sporco = true
+            return
+        }
         let prima = dischi.isEmpty
         dischi = nuovi
         misure = nuovi.map { Self.misura($0.formato) }
@@ -164,8 +205,13 @@ import UIKit
         pos = posW
         for d in vivi.values { d.radice.removeFromParent() }
         vivi = [:]
+        meta = nil
         let n = Float(max(0, nuovi.count - 1))
-        if prima {
+        if prima, copertine {
+            apri = 1; apriT = 1; stato.copertine = true
+            ai = 0; ax = 0; axT = 0; c = 0; cT = 0
+            fase = .fermo
+        } else if prima {
             apri = 0; apriT = 0; stato.copertine = false
             fase = .fermo
             partenza()
@@ -201,7 +247,7 @@ import UIKit
         camera.look(at: SIMD3<Float>(0, miraY, 0), from: SIMD3<Float>(0, occhioY, D), relativeTo: nil)
         disegnaRiga()
         if primaVolta, apriT < 0.5, fase == .fermo { partenza() }
-        else if apriT < 0.5, fase == .fermo { assesta(0) }
+        else if apriT < 0.5, fase == .fermo { assesta(0); senzaAvviso = true }
         sporco = true
     }
 
@@ -255,6 +301,8 @@ import UIKit
         let dt = Float(min(0.034, max(0.004, l.targetTimestamp - l.timestamp)))
         let mosso = passo(dt)
         if mosso || sporco { disponi(); sporco = false }
+        let f = fase == .fermo
+        if stato.fermo != f { stato.fermo = f }
     }
 
     private func molla(_ x: inout Float, _ v: inout Float, _ T: Float, _ k: Float, _ dt: Float) -> Bool {
@@ -277,7 +325,13 @@ import UIKit
         }
         if fase == .dito || fase == .spinta { cT = min(max(0, centro), Float(dischi.count - 1)) }   // si sfogliano al centro
         if fase == .assesta {
-            if molla(&ax, &axV, axT, 170, dt) { m = true } else { fase = .fermo; fuoriBordo = false }
+            if molla(&ax, &axV, axT, 170, dt) { m = true } else {
+                fase = .fermo; fuoriBordo = false
+                let k = min(max(0, meta ?? Int(cT.rounded())), dischi.count - 1)
+                meta = nil
+                if !senzaAvviso { fermato?(k) }
+                senzaAvviso = false
+            }
         }
         if molla(&c, &cV, cT, 420, dt) { m = true }
         if fase != .pizzico, molla(&apri, &apriV, apriT, 115, dt) { m = true }
@@ -288,6 +342,7 @@ import UIKit
     private func assesta(_ v: Float) {
         let n = dischi.count
         guard n > 0, pos.count == n else { return }
+        senzaAvviso = false
         let cR = indice(pos, -shRaw)
         if apriT >= 0.5 {
             let k = min(max(0, Int((cR + v * 0.05).rounded())), n - 1)
@@ -305,6 +360,34 @@ import UIKit
     private func vaiA(_ i: Int) {
         guard pos.indices.contains(i) else { return }
         ai = Float(i); ax = pos[i] + shRaw; axV = 0; axT = 0; cT = Float(i); fase = .assesta
+        senzaAvviso = false
+    }
+
+    /// V105 · Porta il disco `i` al centro (i tasti ✕ e carrello del Digging). Con le costine la fila resta dentro lo schermo.
+    func porta(_ i: Int) {
+        let n = dischi.count
+        guard n > 0, pos.count == n else { return }
+        let k = min(max(0, i), n - 1)
+        if apriT >= 0.5 { vaiA(k); return }
+        let l = limiti(posW, 0)
+        let sW = min(max(l.0, -posW[k]), l.1)
+        ai = Float(k); ax = pos[k] + shRaw; axT = posW[k] + sW
+        cT = min(max(0, indice(posW, -sW)), Float(n - 1))
+        axV = 0; vx = 0; fase = .assesta
+        meta = k; senzaAvviso = false
+    }
+
+    /// V105 · Una copertina migliore per un disco (dalla sua scheda): prende il posto di quella piccola.
+    func migliora(_ id: Int, _ url: URL) {
+        guard let k = dischi.firstIndex(where: { $0.id == id }), dischi[k].copertina != url, grandi[id] != url else { return }
+        grandi[id] = url
+        let disco = dischi[k]
+        if let t = Self.copertine[url] {
+            if let d = vivi[k] { d.texCop = t; d.luceCop = -1; sporco = true }
+        } else if !inCarico.contains(url) {
+            inCarico.insert(url)
+            Task { await self.carica(disco, url) }
+        }
     }
 
     /// Costine ↔ copertine (dal tasto, dal pizzico o da un tocco su una costina).
@@ -380,19 +463,19 @@ import UIKit
         vivi[i] = d
         radice.addChild(d.radice)
         let disco = dischi[i]
-        let url = disco.copertina ?? disco.miniatura
+        let url = grandi[disco.id] ?? disco.copertina
         if let url, let t = Self.copertine[url] {
             d.texCop = t
-        } else if let url, !inCarico.contains(disco.id) {
-            inCarico.insert(disco.id)
+        } else if let url, !inCarico.contains(url) {
+            inCarico.insert(url)
             Task { await self.carica(disco, url) }
         }
         Task { await self.vestiCosta(disco, colore: url.flatMap { Self.colori[$0] }) }
         return d
     }
 
-    private func carica(_ disco: DiscoColl, _ url: URL) async {
-        defer { inCarico.remove(disco.id) }
+    private func carica(_ disco: DiscoScaffale, _ url: URL) async {
+        defer { inCarico.remove(url) }
         guard let risposta = try? await URLSession.shared.data(from: url) else { return }
         let dati = risposta.0
         // la foto si apre e si rimpicciolisce fuori dal filo principale: lo scaffale non deve mai fermarsi
@@ -413,6 +496,8 @@ import UIKit
         if Self.ordine.count > 220 { let via = Self.ordine.removeFirst(); Self.copertine[via] = nil }
         let colore = Self.coloreBordo(cg)
         Self.colori[url] = colore
+        // se nel frattempo è arrivata una copertina migliore, questa (più piccola) non la sostituisce
+        guard (grandi[disco.id] ?? disco.copertina) == url else { return }
         if let k = dischi.firstIndex(where: { $0.id == disco.id }), let d = vivi[k] {
             d.texCop = tex; d.luceCop = -1; sporco = true
         }
@@ -431,7 +516,7 @@ import UIKit
     }
 
     /// La costina: «Artista • Titolo» dall'alto in basso, l'etichetta in fondo, sul colore del bordo della copertina.
-    private func vestiCosta(_ disco: DiscoColl, colore: UIColor?) async {
+    private func vestiCosta(_ disco: DiscoScaffale, colore: UIColor?) async {
         let fondo = colore ?? UIColor(white: 0.16, alpha: 1)
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, al: CGFloat = 0
         fondo.getRed(&r, green: &g, blue: &b, alpha: &al)
@@ -543,6 +628,7 @@ import UIKit
         guard !pos.isEmpty else { return }
         let f = indice(pos, aFila(x) - shRaw)
         ai = f; ax = posA(pos, f) + shRaw; vx = 0; axV = 0; fase = .dito
+        meta = nil
     }
 
     /// Un dito: il disco sotto il dito resta sotto il dito.
@@ -553,8 +639,8 @@ import UIKit
         ax = ax0 + Float(x - x0) / pxU
     }
 
-    /// Fine del dito: se non si è mosso è un tocco (ritorna il disco scelto), altrimenti parte la spinta.
-    func ditoSu(punto: CGPoint, spostato: CGFloat, velocita: CGFloat) -> (DiscoColl, CGRect)? {
+    /// Fine del dito: se non si è mosso è un tocco (ritorna l'id del disco scelto e dove sta), altrimenti parte la spinta.
+    func ditoSu(punto: CGPoint, spostato: CGFloat, velocita: CGFloat) -> (id: Int, riquadro: CGRect)? {
         if ignoraDito { ignoraDito = false; return nil }
         guard !dischi.isEmpty, fase != .pizzico else { return nil }
         if fase == .dito {
@@ -565,7 +651,7 @@ import UIKit
         guard spostato < 8, let preso = pesca(punto) else { return nil }
         if apriT < 0.5 { Suoni.tocco(); mostraCopertine(true, su: preso.0); return nil }
         medio.impactOccurred()
-        return (dischi[preso.0], preso.1)
+        return (dischi[preso.0].id, preso.1)
     }
 
     /// Due dita: allargando si aprono le copertine, stringendo tornano costine; segue le dita in ogni momento.
@@ -591,6 +677,56 @@ import UIKit
 
 // MARK: - La vista
 
+/// V105 · La tela dello scaffale con i suoi gesti e il tasto costine ↔ copertine: la usano la Collection e il Digging.
+struct TelaScaffale: View {
+    let scena: ScaffaleScena
+    var margineTasto: CGFloat = 0
+    /// Il disco scelto (il suo id) e dove sta sullo schermo.
+    let scegli: (Int, CGRect) -> Void
+
+    var body: some View {
+        GeometryReader { g in
+            let area = g.frame(in: .global)
+            RealityView { content in
+                content.camera = .virtual
+                content.add(scena.radice)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in scena.ditoMuove(da: v.startLocation.x, a: v.location.x) }
+                    .onEnded { v in
+                        let s = hypot(v.translation.width, v.translation.height)
+                        if let scelto = scena.ditoSu(punto: v.location, spostato: s, velocita: v.velocity.width) {
+                            scegli(scelto.id, scelto.riquadro.offsetBy(dx: area.minX, dy: area.minY))
+                        }
+                    }
+            )
+            .simultaneousGesture(
+                MagnifyGesture()
+                    .onChanged { v in scena.pizzico(v.magnification, in: v.startLocation.x) }
+                    .onEnded { _ in scena.finePizzico() }
+            )
+            .onChange(of: g.size, initial: true) { _, s in scena.misuraSchermo(s) }
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    Suoni.tocco()
+                    scena.mostraCopertine(!scena.stato.copertine)
+                } label: {
+                    Image(systemName: scena.stato.copertine ? "books.vertical" : "rectangle.stack")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(scena.stato.copertine ? "Costine" : "Copertine")
+                .padding(.trailing, margineTasto)
+            }
+        }
+    }
+}
+
 /// Lo scaffale dentro la Collection. In verticale ha sotto la riga col nome del disco al centro; in orizzontale
 /// prende tutto lo schermo, con il solo tasto costine ↔ copertine in alto a destra.
 struct ScaffaleColl: View {
@@ -603,50 +739,14 @@ struct ScaffaleColl: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            GeometryReader { g in
-                let area = g.frame(in: .global)
-                RealityView { content in
-                    content.camera = .virtual
-                    content.add(scena.radice)
-                }
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { v in scena.ditoMuove(da: v.startLocation.x, a: v.location.x) }
-                        .onEnded { v in
-                            let s = hypot(v.translation.width, v.translation.height)
-                            if let scelto = scena.ditoSu(punto: v.location, spostato: s, velocita: v.velocity.width) {
-                                scegli(scelto.0, scelto.1.offsetBy(dx: area.minX, dy: area.minY))
-                            }
-                        }
-                )
-                .simultaneousGesture(
-                    MagnifyGesture()
-                        .onChanged { v in scena.pizzico(v.magnification, in: v.startLocation.x) }
-                        .onEnded { _ in scena.finePizzico() }
-                )
-                .onChange(of: g.size, initial: true) { _, s in scena.misuraSchermo(s) }
-                .overlay(alignment: .topTrailing) {
-                    Button {
-                        Suoni.tocco()
-                        scena.mostraCopertine(!scena.stato.copertine)
-                    } label: {
-                        Image(systemName: scena.stato.copertine ? "books.vertical" : "rectangle.stack")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(Theme.accent)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(scena.stato.copertine ? "Costine" : "Copertine")
-                    .padding(.trailing, largo ? 12 : 0)
-                }
+            TelaScaffale(scena: scena, margineTasto: largo ? 12 : 0) { id, da in
+                if let d = dischi.first(where: { $0.id == id }) { scegli(d, da) }
             }
             if !largo { lente }
         }
-        .onAppear { scena.metti(dischi); scena.avvia() }
+        .onAppear { scena.metti(dischi.map(\.perScaffale)); scena.avvia() }
         .onDisappear { scena.ferma() }
-        .onChange(of: dischi.map(\.id)) { _, _ in scena.metti(dischi) }
+        .onChange(of: dischi.map(\.id)) { _, _ in scena.metti(dischi.map(\.perScaffale)) }
     }
 
     /// Il nome, «n/tot · anno · formato» e il valore del disco al centro.

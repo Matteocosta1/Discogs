@@ -497,8 +497,11 @@ struct ScansionaView: View {
     }
 }
 
-// MARK: - Scava: un disco alla volta, parte subito la prima traccia; a sinistra salti, a destra nel carrello
+// MARK: - Scava (Digging): lo scaffale 3D della Collection; il disco al centro suona quando la fila si ferma
 
+/// V105 · Il Digging gira sullo stesso scaffale 3D della Collection (costine, copertine, pizzico, orizzontale): la fila
+/// parte con le copertine aperte; sotto restano nome, prezzo, traccia e i tasti ✕ / play / carrello del disco al centro.
+/// Tocco su una copertina: la scheda del disco. Il carrello sta sul suo tasto.
 struct ScavaView: View {
     /// V85: Digging continua da solo con le pagine dopo (tutte le uscite, non solo quelle già lette).
     @State private var voci: [VoceCerca]
@@ -508,26 +511,17 @@ struct ScavaView: View {
     @State private var fermo = false                // la pagina dopo non è arrivata (rete): la fila finisce qui
     @Environment(Seller.self) private var seller
     @Environment(\.dismiss) private var dismiss
-    /// Il disco fermo al centro: quello che suona (cambia quando una copertina si ferma, non mentre scorrono).
+    @Environment(\.verticalSizeClass) private var altezza
+    /// Il disco fermo al centro: quello che suona (cambia quando la fila si ferma, non mentre scorre).
     @State private var pos = 0
     @State private var scheda: VoceCerca?
     @State private var versioniDi: VoceCerca?            // V96: il carrello apre VERSIONI (si sceglie la stampa)
-    // V86 · il Cover Flow (come la tab PAGINE di JARVIS): `off` è la copertina al centro (anche a metà fra due)
-    @State private var off: Double = 0
-    @State private var corsa: CorsaFlusso?
-    @State private var off0: Double = 0
-    @State private var asse: AsseDito = .nessuno
-    @State private var cartaSu: Int?
-    @State private var alzata: CGFloat = 0
-    @State private var vola: Int?
-    /// V87 · giù sulla copertina al centro: la finestra ASCOLTO con le tracce del disco.
-    @State private var tracce: BersaglioAscolto?
     @State private var leggo = true
-    /// V90 · C «Cinema»: la traccia è un video e la copertina è ferma al centro: si allarga a tutta larghezza in 16:9.
-    @State private var cinema = false
+    @State private var scaffale = ScaffaleScena()
     private let ascolto = Ascolto.shared
     private let carrello = Carrello.shared
     private let prezzi = PrezziCerca.shared
+    private static let chi = "digging"
 
     init(voci: [VoceCerca], totale: Int? = nil, sorgente: SorgenteDigging? = nil) {
         _voci = State(initialValue: voci)
@@ -540,52 +534,51 @@ struct ScavaView: View {
     private var finiti: Bool { !rifornisco && (fermo || (sorgente?.finita ?? true)) }
     /// Cambia quando cambia il disco davanti (anche se arriva dopo, a fine fila).
     private var discoDavanti: Int { pos < voci.count ? voci[pos].id : 0 }
+    /// Telefono girato: lo scaffale a tutta larghezza, sotto disco, traccia e tasti su una riga.
+    private var largo: Bool { altezza == .compact }
+    /// Il telefono può girare solo con il Digging a schermo e niente sopra.
+    private var puoGirare: Bool { scheda == nil && versioniDi == nil && !voci.isEmpty }
+    /// Il disco di cui si leggono nome e prezzo: mentre la fila scorre quello che passa al centro, da ferma quello che suona.
+    private var mostrato: Int {
+        let k = scaffale.stato.fermo ? pos : scaffale.stato.foco
+        return min(max(0, k), max(0, voci.count - 1))
+    }
 
-    private enum AsseDito { case nessuno, lato, su, giu, nulla }
-
-    /// V90 · Il video YouTube della traccia sta sulla copertina al centro (non mentre è aperta la finestra delle tracce,
-    /// che ha il suo lettore: due lettori insieme suonerebbero due volte).
+    /// V90 · Il video YouTube della traccia sta sopra lo scaffale, al centro (YouTube vuole che si veda): finché il suo disco
+    /// è quello al centro. Scorrendo via si chiude, e il video si ferma.
     private var videoMostrato: Bool {
-        tracce == nil && ascolto.fonte == .video && ascolto.videoID != nil && pos < voci.count && ascolto.releaseID == voci[pos].id
+        ascolto.fonte == .video && ascolto.videoID != nil && pos < voci.count && ascolto.releaseID == voci[pos].id
+            && (scaffale.stato.fermo || scaffale.stato.foco == pos)
     }
-    /// Il cinema si apre quando la copertina col video è ferma al centro; scorrendo si richiude.
-    private var cinemaAperto: Bool { videoMostrato && corsa == nil && asse != .lato && abs(off - Double(pos)) < 0.02 }
-
-    /// Il viaggio verso una copertina (inerzia del dito, un tocco di lato, ✕, il carrello): rallenta arrivando.
-    private struct CorsaFlusso: Equatable {
-        let id = UUID()
-        let da: Double, a: Double
-        let inizio: Date
-        let durata: Double
-        func off(_ t: Date) -> Double {
-            let u = min(1, max(0, t.timeIntervalSince(inizio) / durata))
-            return da + (a - da) * (1 - pow(1 - u, 3))
-        }
-    }
-
-    private func offAdesso(_ t: Date) -> Double { corsa?.off(t) ?? off }
-    private func indice(_ o: Double) -> Int { min(max(0, Int(o.rounded())), max(0, voci.count - 1)) }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 120, paused: corsa == nil)) { tl in
-            let o = offAdesso(tl.date)
-            let k = indice(o)
-            VStack(spacing: 12) {
+        let k = mostrato
+        GeometryReader { g in
+            let bordo: CGFloat = largo ? max(0, 16 - g.safeAreaInsets.leading) : 18
+            VStack(spacing: largo ? 0 : 12) {
                 HStack(spacing: 10) {
                     Text("DIGGING").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                     Text(voci.isEmpty ? "" : "\(RigaCerca.numero(k + 1)) / \(RigaCerca.numero(quanti))").font(Theme.mono(10)).tracking(1).foregroundStyle(Theme.muted)
                     Spacer()
-                    Button("Chiudi") { Suoni.testa(); ascolto.chiudi(); dismiss() }
+                    Button("Chiudi") { Suoni.testa(); ascolto.chiudi(); inVerticale { dismiss() } }
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                 }
+                .frame(minHeight: largo ? 30 : nil)
                 if !voci.isEmpty {
-                    flusso(o)
-                    info(voci[k])
-                    brano
-                    comandi
-                    Text(videoMostrato ? "Scorri le copertine. Sul video: pausa; il nome apre la scheda; su: nel carrello; giù: le tracce."
-                                       : "Scorri le copertine. Tocca quella al centro per la scheda; su: nel carrello; giù: le tracce.")
-                        .font(.system(size: 12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                    zona
+                        .padding(.horizontal, -bordo)                      // lo scaffale arriva ai bordi dello schermo
+                        .padding(.bottom, largo ? 4 : 0)
+                    if largo {
+                        HStack(spacing: 22) {
+                            info(voci[k])
+                            brano.frame(maxWidth: 270)
+                            comandi
+                        }
+                    } else {
+                        info(voci[k])
+                        brano
+                        comandi
+                    }
                 } else if !finiti {
                     Spacer()
                     ProgressView().tint(Theme.accent)
@@ -597,10 +590,11 @@ struct ScavaView: View {
                     Spacer()
                 }
             }
-            // lo scatto quando una copertina passa al centro (col dito o mentre corre)
-            .onChange(of: k) { _, _ in if asse == .lato || corsa != nil { Suoni.tocco() } }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, bordo)
+            .padding(.top, largo ? 6 : 12)
+            .padding(.bottom, largo ? max(0, 8 - g.safeAreaInsets.bottom) : 16)
         }
-        .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 16)
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .task {
@@ -610,252 +604,105 @@ struct ScavaView: View {
         }
         .task(id: discoDavanti) { await suonaDisco() }
         .task(id: discoDavanti) {
-            // il prezzo solo della copertina ferma al centro: scorrendo non parte una richiesta per ogni disco
+            // il prezzo solo del disco fermo al centro: scorrendo non parte una richiesta per ogni disco
             guard pos < voci.count else { return }
             await prezzi.carica(voci[pos].id, client: seller.client, valuta: seller.currency)
         }
         .task(id: pos) { await rifornisci() }
-        .onDisappear { if tracce == nil { ascolto.chiudi() } }           // V87: con le tracce aperte sopra la musica continua
-        .onChange(of: cinemaAperto) { _, v in withAnimation(.easeInOut(duration: 0.4)) { cinema = v } }
-        .onChange(of: tracce == nil) { _, chiusa in
-            // V90: chiusa la finestra delle tracce, se la traccia scelta è un video riparte qui, sulla copertina
-            guard chiusa, ascolto.fonte == .nessuna, let b = ascolto.corrente, ascolto.fonteDi(b) == .video,
-                  pos < voci.count, ascolto.releaseID == voci[pos].id else { return }
-            ascolto.metti(ascolto.indice)
+        .onAppear {
+            scaffale.fermato = { k in fermata(k) }
+            scaffale.metti(voci.map(\.perScaffale), copertine: true)
+            scaffale.avvia()
         }
+        .onDisappear {
+            scaffale.ferma()
+            scaffale.fermato = nil
+            Orientamento.shared.libera(false, per: Self.chi)
+            ascolto.chiudi()
+        }
+        .onChange(of: voci.count) { _, _ in scaffale.metti(voci.map(\.perScaffale), copertine: true) }
+        .onChange(of: puoGirare, initial: true) { _, si in Orientamento.shared.libera(si, per: Self.chi) }
         .sheet(item: $scheda) { v in SchedaCerca(voce: v).environment(seller) }
         .sheet(item: $versioniDi) { v in VersioniSheet(voce: v).environment(seller) }
-        .finestraAscolto($tracce, seller: seller)
     }
 
-    // MARK: Cover Flow
+    // MARK: Lo scaffale
 
-    /// Il lato della copertina al centro e dove sta, nello spazio che c'è.
-    private static func misure(_ W: Double, _ H: Double) -> (cw: Double, top: Double) {
-        let cw = max(120, min(W * 0.6, H - 34, 330))
-        return (cw, max(4, (H - 30 - cw) / 2))
-    }
-
-    /// Le copertine a dischi: quella al centro guarda te, le altre ai lati girate di 62° e impilate, più scure; sotto la riga
-    /// di luce verde e il riflesso, come il Cover Flow di Apple.
-    private func flusso(_ o: Double) -> some View {
-        GeometryReader { g in
-            let W = Double(g.size.width), H = Double(g.size.height)
-            let (cw, top) = Self.misure(W, H)
-            let fuori = g.frame(in: .global)
-            let centroCopertina = CGPoint(x: fuori.minX + W / 2, y: fuori.minY + top + cw / 2)
-            // V90 · C: il cinema a tutta larghezza, 16:9, mai meno di 200 di altezza (il minimo del lettore di YouTube)
-            let wv = W - 36, hv = min(H - 34, max(200, wv * 9 / 16))
-            let wc = cinema ? wv : cw, hc = cinema ? hv : cw
-            let zonaVideo: CGRect? = videoMostrato ? CGRect(x: W / 2 - wc / 2, y: top + (cw - hc) / 2, width: wc, height: hc) : nil
-            ZStack(alignment: .topLeading) {
-                LinearGradient(stops: [.init(color: Theme.glow.opacity(0), location: 0), .init(color: Theme.glow.opacity(0.75), location: 0.3),
-                                       .init(color: Theme.glow.opacity(0.75), location: 0.7), .init(color: Theme.glow.opacity(0), location: 1)],
-                               startPoint: .leading, endPoint: .trailing)
-                    .frame(width: max(0, W - 36), height: 1)
-                    .shadow(color: Theme.glow, radius: 3)
-                    .offset(x: 18, y: top + cw + 6)
-                    .zIndex(300)
-                    .allowsHitTesting(false)
-                ForEach(Array(voci.enumerated()), id: \.element.id) { i, v in
-                    let d = Double(i) - o, ad = abs(d)
-                    if ad <= 3.6 {
-                        let su = cartaSu == i ? alzata : 0
-                        let u = min(1, max(0, Double(-su) / (cw * 1.1)))
-                        let alCentro = i == pos, video = alCentro && videoMostrato
-                        let w = alCentro ? wc : cw, h = alCentro ? hc : cw
-                        let scosta = cinema && !alCentro ? (d < 0 ? -1.0 : 1.0) * cw * 0.9 : 0  // C: le altre si fanno da parte
-                        copertina(v, w: w, h: h, scuro: 0.45 * min(1, ad), video: video)
-                            .modifier(FlussoCoverFlow(d: d, cw: cw))
-                            .scaleEffect(CGFloat(vola == i ? 0.82 : 1 - 0.18 * u))
-                            .offset(y: vola == i ? CGFloat(-cw * 1.4) : su)
-                            .opacity(vola == i ? 0 : (ad > 3.2 ? 0 : min(1, 3.6 - ad)) * (1 - 0.75 * u) * (cinema && !alCentro ? 0.3 : 1))
-                            .offset(x: W / 2 - w / 2 + scosta, y: top + (cw - h) / 2)
-                            .zIndex(200 - (ad * 10).rounded())
-                            .allowsHitTesting(video)                                 // sul video i tocchi sono del lettore di YouTube
-                    }
-                }
-            }
-            .frame(width: W, height: H, alignment: .topLeading)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { segue($0, W: W, cw: cw, zonaVideo: zonaVideo) }
-                    .onEnded { fine($0, W: W, cw: cw, origine: centroCopertina, zonaVideo: zonaVideo) }
-            )
+    /// Lo scaffale 3D; sopra, al centro, il lettore ufficiale di YouTube quando la traccia è un video.
+    private var zona: some View {
+        TelaScaffale(scena: scaffale, margineTasto: 14) { id, _ in
+            guard let v = voci.first(where: { $0.id == id }) else { return }
+            Suoni.tocco()
+            inVerticale { scheda = v }
         }
-        .padding(.horizontal, -18)                                         // le copertine di lato arrivano ai bordi dello schermo
-        .clipped()
-    }
-
-    private func copertina(_ v: VoceCerca, w: Double, h: Double, scuro: Double, video: Bool) -> some View {
-        let forma = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        // V91: la copertina grande della scheda, appena letta (dalla pagina artista/etichetta arrivano solo quelle piccole)
-        let grande = seller.schede[v.id]?.sortedImages.first.flatMap { ($0.uri ?? $0.uri150).flatMap(URL.init(string:)) }
-        let foto = AsyncImage(url: grande ?? v.copertina ?? v.miniatura) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
-        return foto
-            .frame(width: w, height: h)
-            .overlay {
-                // V90 · il lettore ufficiale di YouTube al posto della copertina (si vede tutto, niente sopra)
-                if video, let id = ascolto.videoID {
+        .overlay {
+            GeometryReader { g in
+                if videoMostrato, let id = ascolto.videoID {
+                    // 16:9, mai meno di 200 di altezza (il minimo del lettore di YouTube)
+                    let W = g.size.width, H = g.size.height
+                    let hv = min(H - 8, max(200, (W - 36) * 9 / 16))
+                    let wv = min(W - 36, hv * 16 / 9)
                     VideoYouTube(videoID: id, ascolto: ascolto).id(id)
+                        .frame(width: wv, height: hv)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .shadow(color: .black.opacity(0.65), radius: 18, y: 9)
+                        .position(x: W / 2, y: H / 2)
+                        .transition(.opacity)
                 }
             }
-            .overlay(Color.black.opacity(scuro).allowsHitTesting(false))
-            .clipShape(forma)
-            .shadow(color: .black.opacity(0.65), radius: 18, y: 9)
-            // il riflesso sotto, che sfuma (si gira con la copertina)
-            .overlay(alignment: .top) {
-                foto
-                    .frame(width: w, height: h)
-                    .overlay(Color.black.opacity(video ? 1 : scuro))
-                    .clipShape(forma)
-                    .scaleEffect(x: 1, y: -1)
-                    .mask(LinearGradient(stops: [.init(color: .black.opacity(0.22), location: 0), .init(color: .clear, location: 0.28)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .offset(y: h + 3)
-                    .allowsHitTesting(false)
-            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: videoMostrato)
     }
 
-    /// La copertina sotto il dito (la più davanti fra quelle che lo contengono), con la stessa prospettiva.
-    private func cartaSotto(_ x: Double, W: Double, cw: Double) -> Int? {
-        let o = offAdesso(Date())
-        var meglio: (i: Int, z: Double)?
-        let P = cw * 2.3
-        for i in voci.indices {
-            let d = Double(i) - o, ad = abs(d)
-            guard ad <= 3.2 else { continue }
-            let a = min(1, ad), sg: Double = d < 0 ? -1 : (d > 0 ? 1 : 0)
-            let px = sg * (a * cw * 0.64 + max(0, ad - 1) * cw * 0.26), z = -(a * 0.34 + max(0, ad - 1) * 0.06) * cw
-            let k = P / (P - z), centro = W / 2 + px * k, mezzo = cw / 2 * cos(a * 62 * .pi / 180) * k
-            if abs(x - centro) <= max(6, mezzo), meglio.map({ 200 - ad * 10 > $0.z }) ?? true { meglio = (i, 200 - ad * 10) }
-        }
-        return meglio?.i
+    /// La fila si è fermata sul disco `k`: se è cambiato suona lui; se è lo stesso e il suo video si era chiuso scorrendo,
+    /// riparte.
+    private func fermata(_ k: Int) {
+        guard voci.indices.contains(k) else { return }
+        if k != pos { pos = k; return }
+        guard ascolto.fonte == .nessuna, let b = ascolto.corrente, ascolto.fonteDi(b) == .video,
+              ascolto.releaseID == voci[k].id else { return }
+        ascolto.metti(ascolto.indice)
     }
 
-    private func segue(_ v: DragGesture.Value, W: Double, cw: Double, zonaVideo: CGRect?) {
-        guard vola == nil, !voci.isEmpty else { return }
-        let dx = Double(v.translation.width), dy = Double(v.translation.height)
-        if asse == .nessuno {
-            guard hypot(dx, dy) >= 6 else { return }
-            off = offAdesso(Date())
-            corsa = nil
-            off0 = off
-            // V90 · nel cinema la copertina al centro è larga quanto lo schermo
-            let carta = zonaVideo?.contains(v.startLocation) == true ? Optional(pos) : cartaSotto(Double(v.startLocation.x), W: W, cw: cw)
-            let alCentro = carta != nil && carta == indice(off)
-            asse = abs(dx) >= abs(dy) ? .lato : (alCentro ? (dy < 0 ? .su : .giu) : .nulla)
-            cartaSu = asse == .su || asse == .giu ? carta : nil
-        }
-        switch asse {
-        case .lato:
-            // V88: un disco alla volta («tac, tac, tac»): il dito sposta al massimo di una copertina, qualunque sia la spinta
-            let n = Double(voci.count - 1), k0 = off0.rounded()
-            let o = min(k0 + 1, max(k0 - 1, off0 - dx / (cw * 0.32)))
-            off = o < 0 ? o * 0.35 : (o > n ? n + (o - n) * 0.35 : o)          // ai capi si allunga appena e torna
-        case .su:
-            alzata = CGFloat(min(0, dy))
-        case .giu:
-            alzata = CGFloat(max(0, dy) * 0.45)                                // V87: scende poco, con resistenza
-        default:
-            break
-        }
-    }
-
-    private func fine(_ v: DragGesture.Value, W: Double, cw: Double, origine: CGPoint, zonaVideo: CGRect?) {
-        defer { asse = .nessuno }
-        guard vola == nil, !voci.isEmpty else { return }
-        switch asse {
-        case .lato:
-            // V88: sempre una copertina alla volta: conta solo il verso del dito, non la velocità né la forza
-            let k0 = Int(off0.rounded()), dx = Double(v.translation.width), vx = Double(v.velocity.width)
-            let colpo = abs(dx) > 10 && abs(vx) > 300                            // un colpetto breve vale come uno lungo
-            if dx < -cw * 0.12 || (colpo && vx < 0) { vaiA(k0 + 1) }
-            else if dx > cw * 0.12 || (colpo && vx > 0) { vaiA(k0 - 1) }
-            else { vaiA(k0) }
-        case .su:
-            if -Double(v.translation.height) > cw * 0.45 || v.velocity.height < -500 {
-                nelCarrello()
-            } else {
-                withAnimation(.spring(duration: 0.26, bounce: 0.35)) { alzata = 0 }
-                Task { @MainActor in try? await Task.sleep(for: .milliseconds(270)); if alzata == 0 { cartaSu = nil } }
-            }
-        case .giu:
-            // V87: giù sulla copertina al centro: la finestra ASCOLTO con le tracce; la traccia scelta continua in Digging
-            let apre = Double(alzata) > cw * 0.1
-            withAnimation(.spring(duration: 0.26, bounce: 0.35)) { alzata = 0 }
-            Task { @MainActor in try? await Task.sleep(for: .milliseconds(270)); if alzata == 0 { cartaSu = nil } }
-            let k = indice(offAdesso(Date()))
-            if apre, voci.indices.contains(k) {
-                apriFinestraAscolto(BersaglioAscolto(releaseID: voci[k].id, titolo: voci[k].nome, origine: origine, continua: true), in: $tracce)
-            }
-        case .nulla:
-            break
-        case .nessuno:
-            // un tocco: di lato la porta al centro, al centro apre la scheda (V90: sul video lo comanda YouTube)
-            if zonaVideo?.contains(v.startLocation) == true { return }
-            guard let i = cartaSotto(Double(v.startLocation.x), W: W, cw: cw), voci.indices.contains(i) else { return }
-            if i != indice(offAdesso(Date())) { Suoni.tocco(); vaiA(i) }
-            else { Suoni.tocco(); scheda = voci[i] }
-        }
-    }
-
-    /// Porta la copertina `k` al centro; quando si ferma, suona.
-    private func vaiA(_ k: Int) {
-        guard !voci.isEmpty else { return }
-        let a = Double(min(max(0, k), voci.count - 1))
-        let da = offAdesso(Date())
-        let c = CorsaFlusso(da: da, a: a, inizio: Date(), durata: min(0.7, 0.26 + abs(a - da) * 0.07))
-        corsa = c
+    /// Scheda, stampe e uscita si aprono in verticale: se il telefono è girato, prima l'app torna dritta.
+    private func inVerticale(_ poi: @escaping () -> Void) {
+        guard largo else { poi(); return }
+        Orientamento.shared.libera(false, per: Self.chi)
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(c.durata))
-            guard corsa?.id == c.id else { return }
-            off = c.a
-            corsa = nil
-            pos = Int(c.a)
+            try? await Task.sleep(for: .milliseconds(450))
+            poi()
         }
     }
 
-    /// Nel carrello (il tasto o la copertina tirata su): sale e sparisce, poi passa alla prossima.
+    /// Nel carrello (dal suo tasto), poi la prossima.
     private func nelCarrello() {
-        let k = indice(offAdesso(Date()))
+        let k = mostrato
         guard voci.indices.contains(k) else { return }
         let v = voci[k]
-        // V96: con più stampe si sceglie quale in VERSIONI (la copertina resta al suo posto)
+        Suoni.tocco()
+        // V96: con più stampe si sceglie quale in VERSIONI
         if v.masterID != nil {
-            Suoni.tocco()
-            withAnimation(.spring(duration: 0.26, bounce: 0.35)) { alzata = 0 }
-            Task { @MainActor in try? await Task.sleep(for: .milliseconds(270)); if alzata == 0 { cartaSu = nil } }
-            versioniDi = v
+            inVerticale { versioniDi = v }
             return
         }
         if !carrello.contiene(v.id) {
             carrello.metti(v, prezzo: prezzi.prezzo(v.id), valuta: seller.currency)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
-        Suoni.tocco()
-        cartaSu = k
-        withAnimation(.timingCurve(0.4, 0, 0.6, 1, duration: 0.28)) { vola = k }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(300))
-            var t = Transaction(); t.disablesAnimations = true
-            withTransaction(t) { vola = nil; alzata = 0; cartaSu = nil }
-            if k < voci.count - 1 { vaiA(k + 1) }
-        }
+        if k < voci.count - 1 { scaffale.porta(k + 1) }
     }
 
     /// ✕: la prossima.
     private func salta() {
         Suoni.tocco()
-        let k = indice(offAdesso(Date()))
-        if k < voci.count - 1 { vaiA(k + 1) }
+        let k = mostrato
+        if k < voci.count - 1 { scaffale.porta(k + 1) }
     }
 
     private func info(_ v: VoceCerca) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(v.nome).font(.system(size: 20, weight: .bold)).lineLimit(1)
-                .onTapGesture { if videoMostrato { Suoni.tocco(); scheda = v } }      // V90: col video la scheda si apre dal nome
+            Text(v.nome).font(.system(size: largo ? 18 : 20, weight: .bold)).lineLimit(1)
+                .onTapGesture { if videoMostrato { Suoni.tocco(); inVerticale { scheda = v } } }   // V90: col video la scheda si apre dal nome
             Text(v.meta).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
             let p = prezzi.prezzo(v.id)
             (Text(PrezziCerca.testo(p)).foregroundColor(Theme.money).fontWeight(.bold)
@@ -886,7 +733,7 @@ struct ScavaView: View {
     }
 
     private var comandi: some View {
-        HStack(spacing: 30) {
+        HStack(spacing: largo ? 18 : 30) {
             tondo("xmark", "Salta") { salta() }
             Button { Suoni.tocco(); ascolto.playPausa() } label: {
                 Image(systemName: ascolto.suona ? "pause.fill" : "play.fill").font(.system(size: 24, weight: .bold)).foregroundStyle(Color.black)
@@ -919,6 +766,11 @@ struct ScavaView: View {
         voci += nuove
     }
 
+    /// La copertina grande di una scheda letta (dalla pagina artista/etichetta arrivano solo quelle piccole).
+    private static func grande(_ r: Release) -> URL? {
+        r.sortedImages.first.flatMap { ($0.uri ?? $0.uri150).flatMap(URL.init(string:)) }
+    }
+
     /// La prima traccia che si può ascoltare parte da sola.
     private func suonaDisco() async {
         guard pos < voci.count else { ascolto.chiudi(); return }
@@ -926,40 +778,21 @@ struct ScavaView: View {
         leggo = true
         defer { leggo = false }
         guard let r = await seller.scheda(id), !Task.isCancelled else { return }
+        if let u = Self.grande(r) { scaffale.migliora(id, u) }          // V91: la copertina grande, appena letta
         // V91: la scheda del disco dopo, già pronta quando arriva al centro (copertina grande; la richiesta è la stessa che
         // partirebbe arrivandoci, solo un po' prima)
-        if pos + 1 < voci.count { let dopo = voci[pos + 1].id; Task { _ = await seller.scheda(dopo) } }
+        if pos + 1 < voci.count {
+            let dopo = voci[pos + 1].id
+            Task { if let s = await seller.scheda(dopo), let u = Self.grande(s) { scaffale.migliora(dopo, u) } }
+        }
         await seller.preparaAscolto(r)                  // V90 · B: se la stampa è muta, le tracce della principale
         guard !Task.isCancelled, ascolto.releaseID == id else { return }
         if let i = ascolto.brani.firstIndex(where: { ascolto.fonteDi($0) != .nessuna }) { ascolto.metti(i) }
     }
 }
 
-
-/// V86 · Il Cover Flow di Digging (come la tab PAGINE di JARVIS): la copertina `d` posti dal centro si sposta di lato, va
-/// indietro e gira di 62° attorno al suo asse, con la prospettiva centrata sulla copertina.
-private struct FlussoCoverFlow: GeometryEffect {
-    let d: Double
-    let cw: Double
-
-    var animatableData: EmptyAnimatableData {
-        get { EmptyAnimatableData() }
-        set {}
-    }
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        let ad = abs(d), a = min(1, ad), sg: Double = d < 0 ? -1 : (d > 0 ? 1 : 0)
-        let x = sg * (a * cw * 0.64 + max(0, ad - 1) * cw * 0.26)
-        let rot = -sg * a * 62 * .pi / 180
-        let z = -(a * 0.34 + max(0, ad - 1) * 0.06) * cw
-        let mx = Double(size.width) / 2, my = Double(size.height) / 2
-        var m = CATransform3DMakeTranslation(-mx, -my, 0)
-        m = CATransform3DConcat(m, CATransform3DMakeRotation(rot, 0, 1, 0))
-        m = CATransform3DConcat(m, CATransform3DMakeTranslation(x, 0, z))
-        var prospettiva = CATransform3DIdentity
-        prospettiva.m34 = -1 / (cw * 2.3)
-        m = CATransform3DConcat(m, prospettiva)
-        m = CATransform3DConcat(m, CATransform3DMakeTranslation(mx, my, 0))
-        return ProjectionTransform(m)
+extension VoceCerca {
+    var perScaffale: DiscoScaffale {
+        DiscoScaffale(id: id, artista: artista, titolo: album, etichetta: etichetta, formato: formato, copertina: copertina ?? miniatura)
     }
 }

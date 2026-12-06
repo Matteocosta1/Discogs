@@ -632,7 +632,7 @@ struct CollectionView: View {
             && condividi == nil && mandaInChat == nil && filtriDa == nil && info == nil
     }
     /// Telefono girato con lo scaffale a schermo.
-    private var largo: Bool { altezza == .compact && Orientamento.shared.libero && vistaPila && !store.lista.isEmpty }
+    private var largo: Bool { altezza == .compact && Orientamento.shared.eLibero(per: "collection") && vistaPila && !store.lista.isEmpty }
 
     /// Dalla pagina del disco in orizzontale: prima l'app torna dritta, poi si apre la sezione.
     private func inVerticale(_ poi: @escaping () -> Void) {

@@ -24,6 +24,7 @@ Dettate a voce da Alessandro con JARVIS, da leggere insieme a docs/strategia-vs-
 - Se Disctale ha una funzione, la mettiamo anche noi, fatta meglio, in stile Discosizer.
 
 ## 6. Mini JARVIS per la navigazione
+- Nome (deciso da Alessandro il 6 dic 2026): V.I.N.Y.L. – Visionary Independent Neural Yard Label.
 - Versione piccolissima di JARVIS, solo per muoversi dentro l'applicazione, agile.
 - Il carattere lo forma Alessandro (come per il clone di Messina), senza emotività e senza il resto di JARVIS.
 - Nota di JARVIS: valutare prima una navigazione a regole nell'app, con l'intelligenza solo per le frasi non capite.
