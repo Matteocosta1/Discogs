@@ -302,6 +302,10 @@ struct CollectionView: View {
     @State private var catalogo: [SearchResult] = []
     @State private var cercoCatalogo = false
     @State private var aggiungo: Set<Int> = []
+    // V104 · lo scaffale 3D (al posto della Pila) e la sua pagina del disco in orizzontale
+    @State private var scaffale = ScaffaleScena()
+    @State private var paginaLarga: DiscoColl?
+    @Environment(\.verticalSizeClass) private var altezza
     private let store = CollezioneStore.shared
     private let prezzi = PrezziCerca.shared
 
@@ -336,6 +340,23 @@ struct CollectionView: View {
                     .id(a.id)
                     .zIndex(2)
             }
+            if largo {
+                // V104 · telefono girato: lo scaffale prende tutto lo schermo (solo lui; il resto dell'app resta in verticale)
+                Color.black.ignoresSafeArea().zIndex(4)
+                ScaffaleColl(dischi: store.lista, valore: valore, largo: true, scegli: { d, _ in paginaLarga = d }, scena: scaffale)
+                    .ignoresSafeArea(edges: .bottom)
+                    .zIndex(5)
+                if let d = paginaLarga {
+                    PaginaDiscoLarga(disco: d, paese: store.paesi[d.releaseID] ?? "", valore: valore(d), variazione: variazione(d),
+                                     ascolta: { inVerticale { apriFinestraAscolto(BersaglioAscolto(releaseID: d.releaseID, titolo: d.nome, origine: CGPoint(x: 195, y: 420)), in: $ascolta) } },
+                                     forSale: { inVerticale { copie = d } },
+                                     condividi: { inVerticale { condividi = d } },
+                                     elimina: { await elimina(d) },
+                                     chiudi: { paginaLarga = nil })
+                        .id(d.id)
+                        .zIndex(6)
+                }
+            }
             if let avviso {
                 Text(avviso).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
                     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -362,6 +383,8 @@ struct CollectionView: View {
             }
             .presentationBackground(.clear)
         }
+        .onChange(of: puoGirare, initial: true) { _, si in Orientamento.shared.libera(si) }
+        .onChange(of: largo) { _, si in if !si { paginaLarga = nil } }
         .task(id: visibile) {
             store.aSchermo = visibile
             // V96: uscendo dalla sezione il disco aperto si chiude (al ritorno la pagina riparte pulita)
@@ -400,8 +423,12 @@ struct CollectionView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 30)
                 Spacer()
             } else if vistaPila {
-                PilaColl(dischi: store.lista, valore: valore, alza: alza)
-                    .padding(.horizontal, 16)
+                if !largo {                                      // V104: lo scaffale 3D al posto della Pila
+                    ScaffaleColl(dischi: store.lista, valore: valore, largo: false, scegli: { d, da in alza(d, da) }, scena: scaffale)
+                        .padding(.horizontal, 16)
+                } else {
+                    Spacer()
+                }
             } else {
                 lista.id(giroPagina)
             }
@@ -598,6 +625,24 @@ struct CollectionView: View {
     }
 
     // MARK: Azioni
+
+    /// V104 · il telefono può girare solo con lo scaffale a schermo e niente sopra.
+    private var puoGirare: Bool {
+        visibile && vistaPila && !cercando && !store.lista.isEmpty && alzato == nil && ascolta == nil && copie == nil
+            && condividi == nil && mandaInChat == nil && filtriDa == nil && info == nil
+    }
+    /// Telefono girato con lo scaffale a schermo.
+    private var largo: Bool { altezza == .compact && Orientamento.shared.libero && vistaPila && !store.lista.isEmpty }
+
+    /// Dalla pagina del disco in orizzontale: prima l'app torna dritta, poi si apre la sezione.
+    private func inVerticale(_ poi: @escaping () -> Void) {
+        paginaLarga = nil
+        Orientamento.shared.libera(false)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            poi()
+        }
+    }
 
     private func valore(_ d: DiscoColl) -> Double? { prezzi.prezzo(d.releaseID)?.da }
     private func variazione(_ d: DiscoColl) -> (percento: Double, giorni: Int)? { store.variazione(d.releaseID, ora: valore(d)) }

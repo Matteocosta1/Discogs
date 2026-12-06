@@ -6,6 +6,7 @@ import UserNotifications
 
 @main
 struct VinylHustlerApp: App {
+    @UIApplicationDelegateAdaptor(DelegatoApp.self) private var delegato      // V104: l'orizzontale solo per lo scaffale
     @State private var seller = Seller()
     @Environment(\.scenePhase) private var phase
 
@@ -50,6 +51,7 @@ struct RootView: View {
     /// V60 · proposta 7: quando parte l'entrata delle icone (nil = finita o non c'è).
     @State private var avvio: Date?
     @Environment(\.horizontalSizeClass) private var larghezza
+    @Environment(\.verticalSizeClass) private var altezza
     /// Le sezioni già aperte restano vive (come faceva la barra di Apple).
     @State private var viste: Set<Int> = []
     @State private var tastiera = false
@@ -129,7 +131,7 @@ struct RootView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !tastiera {
+            if !tastiera && !(Orientamento.shared.libero && altezza == .compact) {      // V104: con lo scaffale in orizzontale la barra non c'è
                 // V100: niente numero su Bozze (i dischi da decidere restano aperti in Foto)
                 BarraSezioni(tab: $tab, avvio: avvio, badge: [5: ChatStore.shared.nonLetti])
             }
