@@ -215,6 +215,8 @@ struct OcchioView: View {
         .statusBarHidden()
         .sheet(isPresented: $info) { InfoSheet(topic: .fotocamera, dallaFotocamera: true) }      // V82: la (i) accanto a VINYL HUSTLER
         .task { await prepara() }
+        // V106 · V.I.N.Y.L.: scatta, registra (si ferma toccando lo scatto o dopo 1 minuto), ferma
+        .vinyl(0, quando: agganciato && !preparo, fai: perVinyl)
         // V64: telefoni piccoli (iPhone SE) con la scheda aperta: se lo spazio non basta, il riquadro del disco si stringe
         // (prima via cartellini e formato, poi la riga DISCO / VERSIONE). Riparte pieno quando cambia lo spazio o il disco.
         .onChange(of: spazioLibero) { _, l in
@@ -640,6 +642,22 @@ struct OcchioView: View {
         agganciato = true
         Suoni.camera()
         stato = ""
+    }
+
+    /// V106 · V.I.N.Y.L.: scatta e registra appena la fotocamera è pronta (il REC si ferma toccando lo scatto o dopo
+    /// 1 minuto); «ferma» ferma il REC.
+    private func perVinyl(_ r: Vinyl.Richiesta) -> Bool {
+        switch r.cosa {
+        case .scatta, .registra:
+            guard agganciato, !preparo, !registrando else { return false }
+            if r.cosa == .scatta { scatta() } else { registra() }
+            return true
+        case .ferma:
+            if registrando { fermaREC() }
+            return true
+        default:
+            return false
+        }
     }
 
     private func scatta() {

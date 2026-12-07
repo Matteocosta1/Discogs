@@ -140,6 +140,7 @@ struct OrdersView: View {
             .overlay { if loading && orders.isEmpty { ProgressView("Leggo gli ordini…").tint(Theme.accent) } }
             .task(id: visibile) { guard visibile else { return }; await Task { await load() }.value; await OrderWatcher.requestPermission() }
             .onReceive(timer) { _ in Task { await load() } }
+            .vinyl(3, quando: checkedAt, fai: perVinyl)     // V106 · V.I.N.Y.L.: da spedire, incassato
             .sheet(item: $detail) { o in
                 OrderDetail(order: o, box: box(for: o))
                     .presentationDetents([.medium, .large])
@@ -323,6 +324,22 @@ struct OrdersView: View {
         nonLetti[o.id] = ChatOrdini.nonLetti(messaggi[o.id] ?? [], ordine: o)
         // la conversazione si rilegge al prossimo controllo (ci sono messaggi nuovi miei)
         attivitaLetta[o.id] = nil
+    }
+
+    /// V106 · V.I.N.Y.L. «ordini da spedire» e «quanto ho incassato»: i numeri dei riquadri, appena gli ordini sono letti.
+    private func perVinyl(_ r: Vinyl.Richiesta) -> Bool {
+        guard checkedAt != nil else { return false }
+        switch r.cosa {
+        case .daSpedire:
+            let n = open.count
+            Vinyl.shared.rispondi(n == 0 ? "Nessun ordine da spedire." : (n == 1 ? "Hai 1 ordine da spedire." : "Hai \(n) ordini da spedire."))
+            return true
+        case .incassato:
+            Vinyl.shared.rispondi("Hai incassato \(cashed.formatted(.currency(code: seller.currency).precision(.fractionLength(2)))).")
+            return true
+        default:
+            return false
+        }
     }
 
     /// Una lettura per volta: se ne arriva un'altra mentre legge, si rilegge una volta alla fine.

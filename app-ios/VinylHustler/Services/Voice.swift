@@ -44,6 +44,17 @@ final class Voice {
 
     func say(_ text: String) { speak([text]) }
 
+    /// V106 · V.I.N.Y.L. risponde sempre con la voce del telefono (gratis), anche se in Settings c'è la voce Vinyl Hustler;
+    /// con la voce spenta resta solo la scritta.
+    func diciApple(_ text: String) {
+        guard enabled else { return }
+        fila.removeAll()
+        turn += 1
+        player?.stop()
+        if engineReady { node.stop() }
+        sayApple(text)
+    }
+
     // MARK: - V67 · in fila (i dischi del REC)
 
     private var fila: [String] = []

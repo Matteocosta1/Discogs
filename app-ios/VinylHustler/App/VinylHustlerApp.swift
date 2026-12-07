@@ -129,18 +129,36 @@ struct RootView: View {
                             .environment(\.sezioneVisibile, tab == i)
                     }
                 }
+                // V106: con V.I.N.Y.L. aperto, un tocco fuori dalla finestra la chiude
+                if Vinyl.shared.aperta {
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture { Vinyl.shared.chiudi() }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !tastiera && !(Orientamento.shared.libero && altezza == .compact) {      // V104: con lo scaffale in orizzontale la barra non c'è
+            if barraVisibile {
                 // V100: niente numero su Bozze (i dischi da decidere restano aperti in Foto)
                 BarraSezioni(tab: $tab, avvio: avvio, badge: [5: ChatStore.shared.nonLetti])
             }
         }
+        // V106 · V.I.N.Y.L.: la finestra sale dalla barra in basso (tenendola premuta)
+        .overlay(alignment: .bottom) {
+            if Vinyl.shared.aperta {
+                FinestraVinyl()
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, barraVisibile ? 57 : 8)
+                    .transition(.modifier(active: SchiacciaVinyl(y: 0.02, o: 0), identity: SchiacciaVinyl(y: 1, o: 1)))
+            }
+        }
+        .onChange(of: barraVisibile) { _, si in if !si && !tastiera { Vinyl.shared.chiudi() } }
         .onChange(of: tab, initial: true) { _, t in viste.insert(t) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in tastiera = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in tastiera = false }
         .task { ChatStore.shared.avvia(discogs: seller.username) }      // i non letti della Chat anche dalle altre sezioni
     }
+
+    /// V104: con lo scaffale in orizzontale la barra non c'è; con la tastiera nemmeno.
+    private var barraVisibile: Bool { !tastiera && !(Orientamento.shared.libero && altezza == .compact) }
 
     @ViewBuilder private func sezione(_ i: Int) -> some View {
         switch i {
@@ -172,15 +190,26 @@ struct BarraSezioni: View {
         TimelineView(.animation(minimumInterval: 1.0 / 120, paused: avvio == nil)) { ctx in
             HStack(spacing: 0) {
                 ForEach(Array(Self.ordine.enumerated()), id: \.element) { posto, k in
-                    Button { Suoni.fermaStampa(); tab = k } label: { icona(k, posto: posto, t: avvio.map { ctx.date.timeIntervalSince($0) }) }
+                    Button {
+                        if Vinyl.shared.toccoGiaUsato() { return }      // V106: il tocco lungo ha aperto V.I.N.Y.L.
+                        Suoni.fermaStampa(); tab = k
+                    } label: { icona(k, posto: posto, t: avvio.map { ctx.date.timeIntervalSince($0) }) }
                         .buttonStyle(.plain)
+                        // V106: tenendo premuta la barra (mezzo secondo) si apre V.I.N.Y.L.
+                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.48).onEnded { _ in Vinyl.shared.tenutoPremuto() })
                         .accessibilityLabel(Self.nomi[k])
                         .accessibilityAddTraits(tab == k ? .isSelected : [])
                 }
             }
             .frame(height: 49)
             .padding(.top, 1)
-            .background(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5) }
+            .background(alignment: .top) {
+                // V106: quando si apre V.I.N.Y.L. la riga in alto si accende un attimo
+                let acceso = Vinyl.shared.barraAccesa
+                Rectangle().fill(acceso ? Theme.glow : Color.white.opacity(0.08)).frame(height: acceso ? 2 : 0.5)
+                    .shadow(color: Theme.glow.opacity(acceso ? 0.5 : 0), radius: 13, y: -5)
+                    .animation(.easeOut(duration: 0.2), value: acceso)
+            }
             .background(Color.black.ignoresSafeArea(edges: .bottom))
         }
     }

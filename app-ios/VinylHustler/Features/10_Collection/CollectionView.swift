@@ -385,6 +385,8 @@ struct CollectionView: View {
         }
         .onChange(of: puoGirare, initial: true) { _, si in Orientamento.shared.libera(si) }
         .onChange(of: largo) { _, si in if !si { paginaLarga = nil } }
+        // V106 · V.I.N.Y.L.: quanto vale, cerca nella collezione, indietro (rimette a posto il disco salito al centro)
+        .vinyl(7, quando: "\(store.valore != nil)|\(store.letta)|\(store.mercato != nil)", fai: perVinyl)
         .task(id: visibile) {
             store.aSchermo = visibile
             // V96: uscendo dalla sezione il disco aperto si chiude (al ritorno la pagina riparte pulita)
@@ -481,6 +483,38 @@ struct CollectionView: View {
 
     /// V95: la collezione su Discogs non ha dischi (letta senza errori): Filtri e View spenti, con la scritta.
     private var vuota: Bool { store.letta && store.dischi.isEmpty }
+
+    /// V106 · V.I.N.Y.L. «quanto vale la mia collezione» (i numeri di Min · Medio · Max), «cerca X nella collezione»,
+    /// «indietro».
+    private func perVinyl(_ r: Vinyl.Richiesta) -> Bool {
+        switch r.cosa {
+        case .cercaCollezione:
+            testo = r.testo
+            return true
+        case .valore:
+            guard store.valore != nil else {
+                guard store.letta, !store.carico else { return false }
+                Vinyl.shared.rispondi("Non riesco a leggere il valore della collezione.")
+                return true
+            }
+            let tre = valoriRiquadri.compactMap { $0 }.map { soldiIT($0, seller.currency) }
+            if tre.count == 3 {
+                Vinyl.shared.rispondi("La tua collezione vale \(tre[1]): da \(tre[0]) a \(tre[2]).")
+            } else if tre.count == 2 {
+                Vinyl.shared.rispondi("La tua collezione vale da \(tre[0]) a \(tre[1]).")
+            } else {
+                Vinyl.shared.rispondi("Non riesco a leggere il valore della collezione.")
+            }
+            return true
+        case .indietro:
+            guard alzato != nil else { return false }
+            alzato = nil
+            Vinyl.shared.rispondi("Fatto.")
+            return true
+        default:
+            return false
+        }
+    }
 
     /// Min · Medio · Max: tre riquadri separati, i numeri tutti della stessa grandezza.
     /// V96: realistici, «venduto + mercato di oggi»: il mediano venduto (Discogs), il mercato di oggi (la somma dei prezzi

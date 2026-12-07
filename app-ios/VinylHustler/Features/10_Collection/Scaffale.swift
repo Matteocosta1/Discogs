@@ -238,7 +238,7 @@ extension DiscoColl {
         W = size.width; H = size.height
         largo = W > H * 1.25
         let asp = Float(W / H)
-        let fH: Float = largo ? 0.66 : 0.5, fW: Float = largo ? 0.4 : 0.56
+        let fH: Float = largo ? 0.73 : 0.55, fW: Float = largo ? 0.44 : 0.62     // V106: dischi più alti (+10%)
         D = max(1 / (fH * 2 * tn), 1 / (fW * 2 * tn * asp))
         miraY = largo ? 0.03 : -0.04
         halfW = D * tn * asp
@@ -258,7 +258,7 @@ extension DiscoColl {
         var n: Float = 1
         if let x = f.firstIndex(where: { $0 == "×" || $0 == "x" }), x > f.startIndex,
            let q = Float(String(f[f.index(before: x)])) { n = min(4, max(1, q)) }
-        let t: Float = min(0.15, 0.05 + 0.032 * (f.contains("7\"") ? 0.6 : (0.85 * n + 0.15)))
+        let t: Float = min(0.08, 0.022 + 0.016 * (f.contains("7\"") ? 0.6 : (0.85 * n + 0.15)))   // V106: costine più strette
         return SIMD3<Float>(h, h, t)
     }
 
@@ -447,8 +447,7 @@ extension DiscoColl {
             stato.foco = k
             let ora = CACurrentMediaTime()
             if ora - ultimoTic > 0.03, fase != .fermo {
-                tic.selectionChanged(); tic.prepare()
-                if a > 0.5, ora - ultimoTic > 0.11 { Suoni.tocco() }
+                tic.selectionChanged(); tic.prepare()          // V106: niente suono mentre scorrono, solo la vibrazione
                 ultimoTic = ora
             }
         }

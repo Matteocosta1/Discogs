@@ -195,6 +195,13 @@ final class Ascolto {
         Task { await avvia(b) }
     }
 
+    /// V106 · Sceglie la traccia senza farla partire: parte con ▶ (Digging, niente autoplay).
+    func scegli(_ i: Int) {
+        guard brani.indices.contains(i) else { return }
+        fermaRiproduzione()
+        indice = i
+    }
+
     func playPausa() {
         switch fonte {
         case .intero:

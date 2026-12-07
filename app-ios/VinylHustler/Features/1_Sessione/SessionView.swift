@@ -96,6 +96,8 @@ struct SessionView: View {
                 Button("Annulla", role: .cancel) {}
             }
             .sheet(item: $info) { InfoSheet(topic: $0) }
+            // V106 · V.I.N.Y.L. «scatta» / «registra»: si apre la fotocamera (lo scatto lo fa lei, appena è pronta)
+            .vinyl(0, quando: camera, fai: perVinyl)
             .fullScreenCover(isPresented: $camera) {
                 OcchioView(place: place, media: media, sleeve: sleeve) { camera = false }
                     .environment(seller)
@@ -240,6 +242,12 @@ struct SessionView: View {
                 Button("Elimina \(kind)", systemImage: "trash", role: .destructive) { removing = kind }
             }
         }
+    }
+
+    /// V106 · V.I.N.Y.L. «scatta» / «registra»: apre la fotocamera; lo scatto lo fa lei appena è pronta (qui non si consuma).
+    private func perVinyl(_ r: Vinyl.Richiesta) -> Bool {
+        if r.cosa == .scatta || r.cosa == .registra, !camera { camera = true }
+        return false
     }
 
     private func addKind() {

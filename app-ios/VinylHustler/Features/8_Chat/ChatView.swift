@@ -85,6 +85,45 @@ struct ChatView: View {
             NomeChat(discogs: seller.username) { store.riparti(discogs: seller.username) }
         }
         .sheet(item: $info) { InfoSheet(topic: $0) }
+        .vinyl(5, quando: aperta, fai: perVinyl)            // V106 · V.I.N.Y.L.: scrivi a X, indietro
+    }
+
+    /// V106 · V.I.N.Y.L. «scrivi a X» (tra chi conosci, poi tra tutti gli utenti) e «indietro» (chiude la chat aperta).
+    private func perVinyl(_ r: Vinyl.Richiesta) -> Bool {
+        switch r.cosa {
+        case .indietro:
+            guard aperta != nil else { return false }
+            Suoni.testa()
+            withAnimation(.snappy(duration: 0.32)) { aperta = nil }
+            Vinyl.shared.rispondi("Fatto.")
+            return true
+        case .scriviA:
+            let q = r.testo.lowercased()
+            let io = store.io
+            let bloccati = store.bloccati
+            func combacia(_ nome: String) -> Bool {
+                nome.lowercased().components(separatedBy: " · ").contains { $0.hasPrefix(q) }
+            }
+            func primo(_ nome: String) -> String { nome.components(separatedBy: " · ").first ?? nome }
+            if let u = store.nomi.first(where: { $0.key != io && !bloccati.contains($0.key) && combacia($0.value) }) {
+                apri(u.key)
+                Vinyl.shared.rispondi("Chat con \(primo(u.value)).")
+                return true
+            }
+            Task { @MainActor in
+                let trovati = await store.cerca(r.testo).filter { $0.id != io && !bloccati.contains($0.id) }
+                if let u = trovati.first(where: { combacia($0.nome ?? "") }) ?? trovati.first {
+                    apri(u.id)
+                    Vinyl.shared.rispondi("Chat con \(primo(u.nome ?? r.testo)).")
+                } else {
+                    cerca = r.testo
+                    Vinyl.shared.rispondi("Non trovo \(r.testo) tra gli utenti.")
+                }
+            }
+            return true
+        default:
+            return false
+        }
     }
 
     private func apri(_ id: UUID) {

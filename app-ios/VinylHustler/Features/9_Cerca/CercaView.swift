@@ -175,6 +175,7 @@ struct CercaView: View {
     @State private var stampaT: Date?
     @State private var stampando = false
     @State private var stampaInAttesa = false
+    @State private var cercatoPer: String?              // V106: il testo dell'ultima ricerca arrivata (per V.I.N.Y.L.)
     private let carrello = Carrello.shared
     private let prezzi = PrezziCerca.shared
 
@@ -202,9 +203,7 @@ struct CercaView: View {
                     pillole
                     TastoDigging(numero: voci.isEmpty ? nil : totale, attivo: !voci.isEmpty) {
                         Suoni.tocco()
-                        digging = PartenzaDigging(voci: mostrate, totale: totale,
-                                                  sorgente: SorgenteDigging(client: seller.client, parametri: filtri.parametri(testo),
-                                                                            pagina: pagina, pagine: pagine))
+                        apriDigging()
                     }
                     if let artista {
                         RigaArtista(artista: artista)
@@ -275,6 +274,34 @@ struct CercaView: View {
             }
             .finestraAscolto($ascolta, seller: seller)
             .onReceive(NotificationCenter.default.publisher(for: NotificheDelegate.apriCarrello)) { _ in carrelloAperto = true }
+            .vinyl(4, quando: "\(cercatoPer ?? "")|\(carico)", fai: perVinyl)   // V106 · V.I.N.Y.L.: cerca, carrello, digging
+        }
+    }
+
+    private func apriDigging() {
+        digging = PartenzaDigging(voci: mostrate, totale: totale,
+                                  sorgente: SorgenteDigging(client: seller.client, parametri: filtri.parametri(testo),
+                                                            pagina: pagina, pagine: pagine))
+    }
+
+    /// V106 · V.I.N.Y.L. «cerca X», «carrello», «digging X» (Digging parte quando sono arrivati i dischi di X).
+    private func perVinyl(_ r: Vinyl.Richiesta) -> Bool {
+        switch r.cosa {
+        case .cerca:
+            testo = r.testo
+            return true
+        case .carrello:
+            carrelloAperto = true
+            return true
+        case .digging:
+            if testo != r.testo { testo = r.testo; return false }
+            guard cercatoPer == r.testo, !carico else { return false }
+            if mostrate.isEmpty { Vinyl.shared.rispondi("Non trovo \(r.testo) su Discogs."); return true }
+            Suoni.tocco()
+            apriDigging()
+            return true
+        default:
+            return false
         }
     }
 
@@ -368,7 +395,7 @@ struct CercaView: View {
             let r = try await seller.client.cercaCatalogo(filtri.parametri(testo), pagina: pagina)
             if Task.isCancelled { return }
             let nuove = Self.unaPerAlbum(r.results.map(VoceCerca.init), gia: daCapo ? [] : voci)
-            if daCapo { voci = nuove; cercaT = Date() } else { voci += nuove }
+            if daCapo { voci = nuove; cercaT = Date(); cercatoPer = testo } else { voci += nuove }
             if stampaInAttesa && !voci.isEmpty { stampaInAttesa = false; stampaLista() }   // V89: la prima apertura, appena arrivano
             totale = r.pagination?.items ?? voci.count
             pagine = r.pagination?.pages ?? 1

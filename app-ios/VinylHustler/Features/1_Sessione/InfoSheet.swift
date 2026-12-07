@@ -392,7 +392,7 @@ enum InfoTopic: String, Identifiable {
                     "• Tocco: la scheda del disco, con Sell a Copy, Wantlist, Collection, Ascolta, For Sale (tutte le copie in vendita) e Condividi.",
                 ]),
                 ("Digging", [
-                    "Scorri i dischi trovati uno alla volta, come nella cassa di un negozio, e li ascolti mentre scorri.",
+                    "Scorri i dischi trovati come nella cassa di un negozio. ▶ fa sentire quello al centro; passando a un altro disco la musica si ferma.",
                 ]),
                 ("Comprare", [
                     "L'acquisto si conclude su Discogs, dal venditore che hai scelto.",
@@ -406,11 +406,12 @@ enum InfoTopic: String, Identifiable {
                 ]),
                 ("Due viste (View)", [
                     "• Lista: tutti i dischi, dal più recente, con il valore e la variazione degli ultimi 30 giorni.",
-                    "• Pila: i dischi in piedi, uno alla volta. Scorri giù per il prossimo, su per tornare indietro.",
+                    "• Scaffale: le costine in fila. Con due dita (o l'icona in alto a destra) si aprono le copertine; un dito di lato fa scorrere la fila.",
+                    "Girando il telefono lo Scaffale prende tutto lo schermo.",
                 ]),
                 ("Filtri", [
                     "Le stesse voci di Discogs: cartella, artista, formato, etichetta, anno, genere, stile, paese, condizione.",
-                    "La Pila mostra solo i dischi già filtrati.",
+                    "Lo Scaffale mostra solo i dischi già filtrati.",
                 ]),
                 ("Ricerca", [
                     "• Sopra: i tuoi dischi con quel nome (artista, titolo o etichetta).",
@@ -423,6 +424,7 @@ enum InfoTopic: String, Identifiable {
                     "• Condividi: in Chat o fuori dall'app.",
                     "• Elimina: lo togli dalla collezione Discogs (serve un secondo tocco su «Conferma»).",
                     "Tocca la copertina o il nero per rimetterlo a posto.",
+                    "Nello Scaffale: tocca una costina per aprire lì le copertine, poi tocca la copertina. In orizzontale il disco si apre in una pagina dal basso: Chiudi, o tirala giù, per tornare.",
                 ]),
             ]
         case .chat:

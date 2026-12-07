@@ -544,8 +544,8 @@ struct ScavaView: View {
         return min(max(0, k), max(0, voci.count - 1))
     }
 
-    /// V90 · Il video YouTube della traccia sta sopra lo scaffale, al centro (YouTube vuole che si veda): finché il suo disco
-    /// è quello al centro. Scorrendo via si chiude, e il video si ferma.
+    /// V90 · Il video YouTube della traccia sta sopra lo scaffale, al centro (YouTube vuole che si veda): solo dopo ▶
+    /// (V106) e finché il suo disco è quello al centro. Scorrendo via si chiude, e il video si ferma.
     private var videoMostrato: Bool {
         ascolto.fonte == .video && ascolto.videoID != nil && pos < voci.count && ascolto.releaseID == voci[pos].id
             && (scaffale.stato.fermo || scaffale.stato.foco == pos)
@@ -610,7 +610,7 @@ struct ScavaView: View {
         }
         .task(id: pos) { await rifornisci() }
         .onAppear {
-            scaffale.fermato = { k in fermata(k) }
+            scaffale.fermato = { k in if voci.indices.contains(k) { pos = k } }
             scaffale.metti(voci.map(\.perScaffale), copertine: true)
             scaffale.avvia()
         }
@@ -652,16 +652,6 @@ struct ScavaView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: videoMostrato)
-    }
-
-    /// La fila si è fermata sul disco `k`: se è cambiato suona lui; se è lo stesso e il suo video si era chiuso scorrendo,
-    /// riparte.
-    private func fermata(_ k: Int) {
-        guard voci.indices.contains(k) else { return }
-        if k != pos { pos = k; return }
-        guard ascolto.fonte == .nessuna, let b = ascolto.corrente, ascolto.fonteDi(b) == .video,
-              ascolto.releaseID == voci[k].id else { return }
-        ascolto.metti(ascolto.indice)
     }
 
     /// Scheda, stampe e uscita si aprono in verticale: se il telefono è girato, prima l'app torna dritta.
@@ -771,7 +761,7 @@ struct ScavaView: View {
         r.sortedImages.first.flatMap { ($0.uri ?? $0.uri150).flatMap(URL.init(string:)) }
     }
 
-    /// La prima traccia che si può ascoltare parte da sola.
+    /// V106: la prima traccia che si può ascoltare è pronta, ma parte solo con ▶ (niente autoplay).
     private func suonaDisco() async {
         guard pos < voci.count else { ascolto.chiudi(); return }
         let id = voci[pos].id
@@ -787,7 +777,7 @@ struct ScavaView: View {
         }
         await seller.preparaAscolto(r)                  // V90 · B: se la stampa è muta, le tracce della principale
         guard !Task.isCancelled, ascolto.releaseID == id else { return }
-        if let i = ascolto.brani.firstIndex(where: { ascolto.fonteDi($0) != .nessuna }) { ascolto.metti(i) }
+        if let i = ascolto.brani.firstIndex(where: { ascolto.fonteDi($0) != .nessuna }) { ascolto.scegli(i) }
     }
 }
 

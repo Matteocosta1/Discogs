@@ -19,6 +19,7 @@ struct WarehouseView: View {
     @State private var toDelete: [Int] = []          // bozze in attesa di conferma
     @State private var message: String?
     @State private var info: InfoTopic?                  // V93: la «i» accanto a INVENTARIO
+    @State private var letto = false                    // V106: l'inventario è stato letto almeno una volta (per V.I.N.Y.L.)
     @State private var chiediPosizione = false          // V79: Seleziona › Posizione
     @State private var editing: Listing?                // scheda annuncio aperta
     @State private var showStats = false
@@ -125,6 +126,7 @@ struct WarehouseView: View {
             // V82: la ricerca in alto come in Cerca (senza posizione iOS 26 la mette in basso)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Cerca nell'inventario")
             .onChange(of: search) { _, _ in cercaT = Date() }
+            .vinyl(2, quando: letto, fai: perVinyl)         // V106 · V.I.N.Y.L.: dov'è, quanti in vendita, cerca
             .refreshable { await Task { await sync() }.value }
             // V60: la lettura da Discogs la mostra la barra in alto; la rotella resta per le altre operazioni
             .overlay { if loading && letturaT == nil { ProgressView("Attendi…").tint(Theme.accent) } }
@@ -337,11 +339,43 @@ struct WarehouseView: View {
                                  : "Scritta su \(r.fatti.count) annunci, non riuscita su \(r.falliti): riprova"
     }
 
+    /// V106 · V.I.N.Y.L. «dov'è X», «quanti dischi in vendita», «cerca X in inventario» (e «elimina X»: solo lo mostra).
+    private func perVinyl(_ r: Vinyl.Richiesta) -> Bool {
+        switch r.cosa {
+        case .cercaInventario:
+            search = r.testo
+            return true
+        case .quantiInVendita:
+            guard letto else { return false }
+            let n = forSaleCount
+            Vinyl.shared.rispondi(n == 0 ? "Nessun disco in vendita." : (n == 1 ? "Hai 1 disco in vendita." : "Hai \(n) dischi in vendita."))
+            return true
+        case .dove:
+            search = r.testo
+            guard letto else { return false }
+            let q = r.testo.lowercased()
+            let trovati = listings.filter { ($0.release.description ?? "").lowercased().contains(q) }
+            guard let l = trovati.first(where: { $0.status == "For Sale" }) ?? trovati.first else {
+                Vinyl.shared.rispondi("Non lo trovo nell’Inventario.")
+                return true
+            }
+            let nome = l.release.description ?? r.testo
+            let parti = nome.components(separatedBy: " - ")
+            let titolo = parti.count > 1 ? parti.dropFirst().joined(separator: " - ") : nome
+            let daDiscogs = (l.location ?? "").trimmingCharacters(in: .whitespaces)
+            let posto = daDiscogs.isEmpty ? (disc(for: l)?.box ?? "").trimmingCharacters(in: .whitespaces) : daDiscogs
+            Vinyl.shared.rispondi(posto.isEmpty ? "\(titolo) non ha una posizione." : "\(titolo) è in \(posto).")
+            return true
+        default:
+            return false
+        }
+    }
+
     private func sync() async {
         loading = true
         letturaT = Date()
         letturaFine = nil
-        defer { loading = false }
+        defer { loading = false; letto = true }
         do {
             listings = try await seller.syncInventory(discs: discs)
             stampaRighe()

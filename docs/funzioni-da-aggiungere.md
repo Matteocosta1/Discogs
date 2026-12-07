@@ -28,6 +28,7 @@ Dettate a voce da Alessandro con JARVIS, da leggere insieme a docs/strategia-vs-
 - Versione piccolissima di JARVIS, solo per muoversi dentro l'applicazione, agile.
 - Il carattere lo forma Alessandro (come per il clone di Messina), senza emotività e senza il resto di JARVIS.
 - Nota di JARVIS: valutare prima una navigazione a regole nell'app, con l'intelligenza solo per le frasi non capite.
+- Nell'app dalla V106 (7 dic 2026): regole fisse sul telefono per l'elenco approvato, Haiku (funzione `vinyl` sul server, spenta finché Alessandro non dice di accenderla) per le frasi non capite, risposta scritta e voce Apple, si apre tenendo premuta la barra.
 
 ## 7. Cosa prendere dal repository aperto di Disctale
 - Disctale ha pubblicato il codice del suo motore per BPM e tonalità di brevi pezzi di musica, scritto in Rust, con licenza MIT o Apache 2.0. Va riletta la licenza esatta nel loro repository prima di usarlo.

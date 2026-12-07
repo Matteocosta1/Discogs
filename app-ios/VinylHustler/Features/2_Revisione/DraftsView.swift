@@ -31,6 +31,7 @@ struct DraftsView: View {
     @State private var chiediCancella = false
     @State private var avviso: String?
     @State private var info: InfoTopic?                  // V93: la «i» accanto a BOZZE
+    @State private var letto = false                    // V106: le bozze sono state lette almeno una volta (per V.I.N.Y.L.)
 
     private var shownDrafts: [Listing] {
         let q = search.lowercased()
@@ -86,6 +87,8 @@ struct DraftsView: View {
             .senzaTitolo("Bozze")
             .titoloSezione(stampando ? "Acquisizione dati" : "Bozze") { info = .bozze }
             .sheet(item: $info) { InfoSheet(topic: $0) }
+            // V106 · V.I.N.Y.L. «quante bozze»
+            .vinyl(1, quando: letto, fai: perVinyl)
             // V82: la ricerca in alto come in Cerca (senza posizione iOS 26 la mette in basso)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Titolo, artista, scatola…")
             .overlay { if loading && drafts.isEmpty { ProgressView("Leggo Discogs…").tint(Theme.accent) } }
@@ -251,9 +254,17 @@ struct DraftsView: View {
         } catch { seller.lastError = error.localizedDescription }
     }
 
+    /// V106 · V.I.N.Y.L. «quante bozze»: quando le bozze sono lette.
+    private func perVinyl(_ r: Vinyl.Richiesta) -> Bool {
+        guard r.cosa == .quanteBozze, letto else { return false }
+        let n = drafts.count
+        Vinyl.shared.rispondi(n == 0 ? "Nessuna bozza." : (n == 1 ? "Hai 1 bozza." : "Hai \(n) bozze."))
+        return true
+    }
+
     private func loadDrafts(stampa: Bool = true) async {
         loading = true
-        defer { loading = false }
+        defer { loading = false; letto = true }
         if let all = try? await seller.syncInventory(discs: discs) {
             drafts = all.filter { $0.status == "Draft" }
         }
