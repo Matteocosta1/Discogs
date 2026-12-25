@@ -216,6 +216,9 @@ struct ConversazioneView: View {
     @State private var scelta: PhotosPickerItem?
     @State private var fotoAperta: MsgChat?
     @State private var invioFoto = false
+    /// V108 · la Page di questa persona (si apre toccando il suo nome in alto).
+    @State private var paginaAperta = false
+    @Environment(Seller.self) private var seller
 
     enum Allega { case foto, galleria, disco }
 
@@ -227,13 +230,24 @@ struct ConversazioneView: View {
             HStack(spacing: 10) {
                 Button("Chiudi", action: chiudi)
                     .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent)
-                Avatar(nome: store.nome(altro))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(store.nome(altro)).font(.system(size: 16, weight: .bold)).lineLimit(1)
-                    Text(bloccato ? "BLOCCATO" : (richiesta ? "RICHIESTA · NON È TRA I CONTATTI"
-                                                  : (store.contatti.contains(altro) ? "CONTATTO" : "USA VINYL HUSTLER")))
-                        .font(Theme.mono(9)).tracking(1.5).foregroundStyle(Theme.glow).lineLimit(1)
+                // V108: toccando il tondo o il nome si apre la sua Page
+                Button {
+                    Suoni.tocco()
+                    paginaAperta = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Avatar(nome: store.nome(altro))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(store.nome(altro)).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
+                            Text(bloccato ? "BLOCCATO" : (richiesta ? "RICHIESTA · NON È TRA I CONTATTI"
+                                                          : (store.contatti.contains(altro) ? "CONTATTO" : "USA VINYL HUSTLER")))
+                                .font(Theme.mono(9)).tracking(1.5).foregroundStyle(Theme.glow).lineLimit(1)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Apre la sua Page")
                 Spacer(minLength: 4)
                 Button { Suoni.tocco(); menu = true } label: {
                     Text("⋯").font(.system(size: 18)).foregroundStyle(Theme.glow)
@@ -298,6 +312,10 @@ struct ConversazioneView: View {
         }
         .background(Theme.bg)
         .task { await store.segnaLetti(altro) }
+        .fullScreenCover(isPresented: $paginaAperta) {
+            PaginaVista(altro: PaginaVista.Altro(id: altro, nome: store.nome(altro), chiudi: { paginaAperta = false }))
+                .environment(seller)
+        }
         .sheet(isPresented: $allega, onDismiss: {
             // una sola schermata alla volta: quella scelta si apre quando ALLEGA è chiuso
             switch dopoAllega {

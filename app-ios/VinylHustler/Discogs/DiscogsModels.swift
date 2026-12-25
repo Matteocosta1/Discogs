@@ -16,6 +16,9 @@ struct Identity: Codable {
 struct UserProfile: Codable {
     var username: String
     var currAbbr: String?
+    // V108 · Page: quello che l'utente ha scritto di sé su Discogs (può mancare)
+    var profile: String?
+    var homePage: String?
 }
 
 struct Pagination: Codable {
@@ -35,7 +38,8 @@ struct CollectionPage: Codable {
 struct CollectionItem: Codable, Hashable {
     var id: Int                     // release id
     var instanceId: Int
-    var folderId: Int
+    /// V108: nella collezione di un altro utente Discogs può non mandarla.
+    var folderId: Int?
     var dateAdded: String?
     var basicInformation: CollectionBasic
     var notes: [CollectionNote]?
@@ -52,6 +56,18 @@ struct CollectionBasic: Codable, Hashable {
     var artists: [NamedRef]?
     var genres: [String]?
     var styles: [String]?
+}
+
+/// V108 · Una pagina della wantlist (GET /users/{u}/wants): le stampe che l'utente cerca.
+struct WantPage: Codable {
+    var pagination: Pagination
+    var wants: [WantItem]
+}
+
+struct WantItem: Codable, Hashable {
+    var id: Int                     // release id
+    var dateAdded: String?
+    var basicInformation: CollectionBasic
 }
 
 /// I campi personali della collezione (Media Condition, Sleeve Condition, Notes…): field_id e valore.

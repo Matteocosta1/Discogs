@@ -333,6 +333,18 @@ final class DiscogsClient: @unchecked Sendable {
         }
     }
 
+    /// V108 · Tutta la wantlist di un utente (la sua, o quella pubblica di un altro).
+    func wantlistDi(_ username: String) async throws -> [WantItem] {
+        var tutte: [WantItem] = []
+        var pagina = 1
+        while true {
+            let res: WantPage = try await request("GET", "/users/\(username)/wants", query: ["page": String(pagina), "per_page": "100"])
+            tutte += res.wants
+            if pagina >= res.pagination.pages { return tutte }
+            pagina += 1
+        }
+    }
+
     /// Le cartelle della collezione (All, Uncategorized e quelle create dall'utente).
     func cartelle(_ username: String) async throws -> [CollectionFolder] {
         let r: CollectionFoldersResponse = try await request("GET", "/users/\(username)/collection/folders")

@@ -143,7 +143,7 @@ struct SimboloInfo: View {
 enum InfoTopic: String, Identifiable {
     case posizione, condizione, commenti, fotocamera
     /// V93: una «i» per ogni sezione, accanto al suo nome in alto
-    case foto, bozze, inventario, ordini, cerca, collection, chat, settings, prova
+    case foto, bozze, inventario, ordini, cerca, collection, page, chat, settings, prova
     var id: String { rawValue }
 
     var title: String {
@@ -158,6 +158,7 @@ enum InfoTopic: String, Identifiable {
         case .ordini: "Ordini"
         case .cerca: "Cerca"
         case .collection: "Collection"
+        case .page: "Page"
         case .chat: "Chat"
         case .settings: "Settings"
         case .prova: "Prova"
@@ -427,6 +428,30 @@ enum InfoTopic: String, Identifiable {
                     "• Elimina: lo togli dalla collezione Discogs (serve un secondo tocco su «Conferma»).",
                     "Tocca la copertina o il nero per rimetterlo a posto.",
                     "Nello Scaffale: tocca una copertina, o il nome sotto, e il disco esce dalla fila con il suo vinile; «Chiudi», un tocco fuori o tirando giù lo rimette al suo posto. Tocca una costina per aprire lì le copertine.",
+                ]),
+            ]
+        case .page:
+            return [
+                ("Cos'è", [
+                    "La tua pagina personale: i dischi che vuoi mostrare, presi dalla tua collezione su Discogs.",
+                    "In alto il tuo nome Discogs, quello che hai scritto di te su Discogs e i tuoi collegamenti.",
+                ]),
+                ("Le schede", [
+                    "• Muro: fino a 15 dischi scelti da te, il primo più grande. Sotto, gli ultimi arrivi.",
+                    "• Dischi: tutta la tua Collection.",
+                    "• Liste: le cartelle della tua collezione su Discogs.",
+                    "• Wantlist: i dischi che cerchi.",
+                    "Tocca una copertina: il disco esce con Ascolta, Carrello, Condividi e Scheda.",
+                ]),
+                ("Gestisci", [
+                    "• Pubblico: acceso, gli altri utenti di Vinyl Hustler vedono la tua Page. Spento, la vedi solo tu.",
+                    "• Muro: tocca i dischi per metterli o toglierli. Il numero è il loro posto.",
+                    "• Cosa si vede: accendi o spegni Dischi, ogni lista e la Wantlist.",
+                ]),
+                ("Le pagine degli altri", [
+                    "In Chat tocca il nome della persona in alto: si apre la sua Page, se l'ha resa pubblica.",
+                    "Il tasto Chat ti riporta alla conversazione.",
+                    "I dischi si leggono da Discogs: se la sua collezione su Discogs è privata, non si vedono.",
                 ]),
             ]
         case .chat:

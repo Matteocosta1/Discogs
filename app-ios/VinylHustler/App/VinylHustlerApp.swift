@@ -41,7 +41,7 @@ struct VinylHustlerApp: App {
     }
 }
 
-/// Le 8 sezioni: Foto, Bozze, Inventario, Ordini, Cerca, Collection, Chat, Settings (V68: barra disegnata da noi, la barra di Apple su iPhone ne tiene 5).
+/// Le 9 sezioni: Foto, Bozze, Inventario, Ordini, Cerca, Collection, Page, Chat, Settings (V108: Page; V68: barra disegnata da noi, la barra di Apple su iPhone ne tiene 5).
 /// V93: dopo l'accesso a Discogs, alla prima apertura l'accesso con Apple; finita la prova di 2 giorni, «Prova scaduta».
 struct RootView: View {
     @Environment(Seller.self) private var seller
@@ -109,7 +109,7 @@ struct RootView: View {
             } else {
                 tab = 0
             }
-            if !(0...7).contains(tab) { tab = 0 }
+            if !(0...8).contains(tab) { tab = 0 }
         }
         .alert(seller.lastError ?? "", isPresented: Binding(get: { seller.lastError != nil },
                                                             set: { if !$0 { seller.lastError = nil } })) {}
@@ -120,7 +120,7 @@ struct RootView: View {
         // (prima la barra stava sopra le pagine e su alcuni iPhone copriva il fondo di Foto, angoli della fotocamera compresi).
         VStack(spacing: 0) {
             ZStack {
-                ForEach(0..<8, id: \.self) { i in
+                ForEach(0..<9, id: \.self) { i in
                     if viste.contains(i) || tab == i {
                         sezione(i)
                             .opacity(tab == i ? 1 : 0)
@@ -169,6 +169,7 @@ struct RootView: View {
         case 4: CercaView()                             // V79: cercare dischi su Discogs, ascoltarli, Carrello
         case 5: ChatView()
         case 7: CollectionView()                        // V93: la collezione Discogs (nella barra prima di Chat)
+        case 8: PageView()                              // V108: la pagina personale (nella barra tra Collection e Chat)
         default: ConsoleView()
         }
     }
@@ -181,10 +182,11 @@ struct BarraSezioni: View {
     let avvio: Date?
     let badge: [Int: Int]
 
-    private static let nomi = ["Foto", "Bozze", "Inventario", "Ordini", "Cerca", "Chat", "Settings", "Collection"]
-    private static let simboli = ["camera", "tray.full", "square.stack.3d.up", "shippingbox", "magnifyingglass", "bubble.left.and.text.bubble.right", "gearshape", "books.vertical"]   // Collection (7) in realtà è IconaCollection
+    private static let nomi = ["Foto", "Bozze", "Inventario", "Ordini", "Cerca", "Chat", "Settings", "Collection", "Page"]
+    private static let simboli = ["camera", "tray.full", "square.stack.3d.up", "shippingbox", "magnifyingglass", "bubble.left.and.text.bubble.right", "gearshape", "books.vertical", "person.crop.rectangle"]   // Collection (7) e Page (8) in realtà sono IconaCollection e IconaPage
     /// V93: l'ordine nella barra. Collection ha il numero 7 (così i numeri delle altre sezioni non cambiano), ma sta prima di Chat.
-    private static let ordine = [0, 1, 2, 3, 4, 7, 5, 6]
+    /// V108: Page ha il numero 8 e sta tra Collection e Chat, come nel mock-up.
+    private static let ordine = [0, 1, 2, 3, 4, 7, 8, 5, 6]
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 120, paused: avvio == nil)) { ctx in
@@ -220,6 +222,10 @@ struct BarraSezioni: View {
             IconaCollection()
                 .stroke(style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
                 .frame(width: 24, height: 24)
+        } else if k == 8 {
+            IconaPage()
+                .stroke(style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+                .frame(width: 24, height: 24)
         } else {
             Image(systemName: Self.simboli[k]).font(.system(size: 21, weight: .regular))
         }
@@ -239,7 +245,7 @@ struct BarraSezioni: View {
                             .offset(x: 12, y: -5)
                     }
                 }
-            Text(Self.nomi[k]).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(Self.nomi[k]).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)   // V108: nove nomi
         }
         .foregroundStyle(k == tab ? Theme.accent : Theme.muted)
         .frame(maxWidth: .infinity)
@@ -263,6 +269,22 @@ struct IconaCollection: Shape {
         path.addLine(to: p(21.4, 19.5))
         path.addLine(to: p(18.4, 20.3))
         path.closeSubpath()
+        return path
+    }
+}
+
+/// V108 · Page nella barra delle sezioni: lo stesso disegno del mock-up (un cartellino con la persona, riquadro 24 × 24).
+struct IconaPage: Shape {
+    func path(in r: CGRect) -> Path {
+        let s = min(r.width, r.height) / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * s, y: r.minY + y * s) }
+        var path = Path()
+        path.addRoundedRect(in: CGRect(origin: p(4, 3), size: CGSize(width: 16 * s, height: 18 * s)),
+                            cornerSize: CGSize(width: 3 * s, height: 3 * s))
+        path.addEllipse(in: CGRect(origin: p(9.4, 7), size: CGSize(width: 5.2 * s, height: 5.2 * s)))
+        path.move(to: p(7.4, 17.4))
+        path.addCurve(to: p(12, 13.6), control1: p(8.1, 14.9), control2: p(9.8, 13.6))
+        path.addCurve(to: p(16.6, 17.4), control1: p(14.2, 13.6), control2: p(15.9, 14.9))
         return path
     }
 }

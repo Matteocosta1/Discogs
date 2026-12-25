@@ -132,13 +132,15 @@ final class CollezioneStore {
         return f
     }()
 
-    private static func disco(_ x: CollectionItem, cartelle: [Int: String], campoCondizione: Int?) -> DiscoColl {
+    /// V108: serve anche alla Page (i dischi di un altro utente e le wantlist).
+    static func disco(_ x: CollectionItem, cartelle: [Int: String], campoCondizione: Int?) -> DiscoColl {
         let b = x.basicInformation
         let artista = ArtistaTrovato.pulito(b.artists?.map(\.name).joined(separator: ", ") ?? "")
         let condizione = campoCondizione.flatMap { id in x.notes?.first { $0.fieldId == id }?.value }
             .map { ListingRow.short($0) } ?? ""
-        return DiscoColl(id: x.instanceId, releaseID: x.id, cartellaID: x.folderId,
-                         cartella: cartelle[x.folderId] ?? (x.folderId == 1 ? "Uncategorized" : ""),
+        let cartella = x.folderId ?? 0
+        return DiscoColl(id: x.instanceId, releaseID: x.id, cartellaID: cartella,
+                         cartella: cartelle[cartella] ?? (cartella == 1 ? "Uncategorized" : ""),
                          artista: artista, titolo: b.title,
                          anno: (b.year ?? 0) > 0 ? b.year : nil,
                          formato: Self.formato(b.formats?.first),

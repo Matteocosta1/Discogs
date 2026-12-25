@@ -3,7 +3,7 @@
 App iOS in `app-ios/` (progetto `VinylHustler.xcodeproj`) + gli script Python dello stesso repo. Backend su Supabase. Ci lavorano Alessandro e Matteo: Matteo può proporre idee anche quando Alessandro non c'è.
 
 - **Ramo di Xcode:** `claude/ciao-ttimyc` (il ramo principale del repo).
-- Ogni modifica si numera **V1, V2, V3…** (oggi siamo a V107) e Alessandro deve sapere ogni volta cosa è cambiato, così si può togliere una sola versione sbagliata.
+- Ogni modifica si numera **V1, V2, V3…** (oggi siamo a V108) e Alessandro deve sapere ogni volta cosa è cambiato, così si può togliere una sola versione sbagliata.
 - L'app sul telefono di Alessandro deve essere identica a quella sul telefono di Matteo.
 
 ## Come si lavora con Alessandro (valido per ogni sessione)
@@ -19,7 +19,7 @@ App iOS in `app-ios/` (progetto `VinylHustler.xcodeproj`) + gli script Python de
 - Lavorare sempre sul ramo su cui è già Xcode (indicato sotto): niente ramo nuovo per ogni build. A lui basta Integrate › Pull.
 - Version e Build li gestisce Claude nel progetto (lui non li tocca in Xcode), ma il numero di build non si alza da soli: prima chiedergli se carica la build e che numero vuole.
 - Ogni build va su TestFlight col suo metodo di sempre (Pull + Archive + TestFlight), mai solo col cavo da Xcode. Non proporre metodi diversi senza chiedere.
-- Dal 30 nov 2026 l'app è su App Store Connect (it.vinylhustler.app): la V92 è la build 22, la prima su TestFlight. Alessandro e Matteo aggiornano solo da TestFlight (gruppo interno «Noi», distribuzione automatica), niente più ▶ da Xcode sui loro telefoni. Gli artisti la provano dal gruppo esterno «Artisti» con il link pubblico (tetto di tester per i costi). Ogni build nuova alza il numero di build: la V93 è la build 23, la V94 è la build 24, la V95 è la build 25, la V96 è la build 26, la V97 è la build 27, la V98 è la build 28, la V99 è la build 29, la V100 è la build 30, la V101 è la build 31, la V102 è la build 32, la V103 è la build 33, la V104 è la build 34, la V105 è la build 35, la V106 è la build 36, la V107 è la build 37, la prossima è la 38. Dalla V104 l'app chiede iOS 18 (lo scaffale 3D della Collection usa RealityKit) e solo lo scaffale può girare in orizzontale (dalla V105 anche quello del Digging di Cerca).
+- Dal 30 nov 2026 l'app è su App Store Connect (it.vinylhustler.app): la V92 è la build 22, la prima su TestFlight. Alessandro e Matteo aggiornano solo da TestFlight (gruppo interno «Noi», distribuzione automatica), niente più ▶ da Xcode sui loro telefoni. Gli artisti la provano dal gruppo esterno «Artisti» con il link pubblico (tetto di tester per i costi). Ogni build nuova alza il numero di build: la V93 è la build 23, la V94 è la build 24, la V95 è la build 25, la V96 è la build 26, la V97 è la build 27, la V98 è la build 28, la V99 è la build 29, la V100 è la build 30, la V101 è la build 31, la V102 è la build 32, la V103 è la build 33, la V104 è la build 34, la V105 è la build 35, la V106 è la build 36, la V107 è la build 37, la V108 è la build 38, la prossima è la 39. Dalla V104 l'app chiede iOS 18 (lo scaffale 3D della Collection usa RealityKit) e solo lo scaffale può girare in orizzontale (dalla V105 anche quello del Digging di Cerca).
 - Tenere traccia delle build (cosa contengono, quale funzionava) è compito di Claude, non suo.
 
 **Prima di dire "pronta"** — qui (claude.ai/code, Linux) Xcode non c'è, quindi:
@@ -35,6 +35,7 @@ App iOS in `app-ios/` (progetto `VinylHustler.xcodeproj`) + gli script Python de
 **Supabase (progetto «Vinyl Hustler»)**
 - Dal 3 nov 2026 (V73) le tabelle, funzioni e sequenze nuove in `public` NON ricevono più permessi automatici: ogni migrazione deve dare i `GRANT` espliciti (di solito solo a `authenticated` e, se servono alle funzioni del server, a `service_role`), insieme a RLS e alle politiche. Dopo ogni modifica: advisor di sicurezza e prestazioni.
 - Le migrazioni applicate si copiano anche in `app-ios/supabase/migrations/` (numerate 001, 002…).
+- V108 · Page: la tabella `pagine` tiene solo le scelte dell'utente e i numeri delle sue copie su Discogs. Titoli e copertine NON si salvano sul server: si leggono da Discogs al momento (le regole della sua API vietano dati più vecchi di 6 ore e copie conservate).
 
 **Nell'app**
 - Animazioni a 120 Hz (ProMotion), fatte bene ma funzionali: zero animazioni inutili.
