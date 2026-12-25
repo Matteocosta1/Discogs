@@ -329,14 +329,19 @@ struct CollectionView: View {
                     .task(id: testo) { await cercaNelCatalogo() }
             }
             if let a = alzato {
-                DiscoAlzato(disco: a.disco, da: a.da, valore: valore(a.disco), variazione: variazione(a.disco),
-                            ascolta: { punto in
-                                apriFinestraAscolto(BersaglioAscolto(releaseID: a.disco.releaseID, titolo: a.disco.nome, origine: punto), in: $ascolta)
-                            },
-                            forSale: { copie = a.disco },
-                            condividi: { condividi = a.disco },
-                            elimina: { await elimina(a.disco) },
-                            chiudi: { alzato = nil })
+                let d = a.disco
+                DiscoFuori(copertina: d.copertina ?? d.miniatura, titolo: d.titolo, artista: d.artista, etichetta: d.etichetta,
+                           prezzo: valore(d).map { soldiIT($0, "EUR") } ?? "…", variazione: variazione(d),
+                           disco: [("Etichetta", d.etichetta), ("Uscita", d.annoTesto), ("Formato", d.formato), ("Genere", d.genere), ("Cartella", d.cartella)],
+                           stampa: [("Etichetta", d.etichetta), ("Paese", store.paesi[d.releaseID] ?? ""), ("Uscita", d.annoTesto), ("Formato", d.formato), ("Stile", d.stile), ("Condizione", d.condizione)],
+                           tasti: [TastoFuori(nome: "Ascolta") { punto in
+                                       apriFinestraAscolto(BersaglioAscolto(releaseID: d.releaseID, titolo: d.nome, origine: punto), in: $ascolta)
+                                   },
+                                   TastoFuori(nome: "For Sale") { _ in Suoni.tocco(); copie = d },
+                                   TastoFuori(nome: "Condividi") { _ in Suoni.tocco(); condividi = d }],
+                           elimina: { await elimina(d) },
+                           da: a.da,
+                           chiudi: { alzato = nil; scaffale.esce(nil) })
                     .id(a.id)
                     .zIndex(2)
             }
@@ -394,6 +399,7 @@ struct CollectionView: View {
             guard visibile else {
                 var t = Transaction(); t.disablesAnimations = true
                 withTransaction(t) { alzato = nil; testo = ""; giroPagina += 1 }
+                scaffale.esce(nil)
                 return
             }
             if store.letta { stampaLista() }
@@ -509,6 +515,7 @@ struct CollectionView: View {
         case .indietro:
             guard alzato != nil else { return false }
             alzato = nil
+            scaffale.esce(nil)
             Vinyl.shared.rispondi("Fatto.")
             return true
         default:
@@ -685,6 +692,7 @@ struct CollectionView: View {
         guard alzato == nil else { return }
         Suoni.tocco()
         alzato = Alzato(disco: d, da: da)
+        scaffale.esce(d.id)                                  // V107: il disco lascia il suo posto nella fila, quelli accanto si scostano
     }
 
     private func elimina(_ d: DiscoColl) async {

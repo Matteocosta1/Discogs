@@ -518,6 +518,14 @@ struct ScavaView: View {
     @State private var versioniDi: VoceCerca?            // V96: il carrello apre VERSIONI (si sceglie la stampa)
     @State private var leggo = true
     @State private var scaffale = ScaffaleScena()
+    /// V107 · il disco uscito dalla fila (la sua pagina) e da dove è partito
+    @State private var uscito: Uscito?
+    @State private var condividiLink: Uscito?
+    struct Uscito: Identifiable {
+        let id = UUID()
+        let voce: VoceCerca
+        let da: CGRect
+    }
     private let ascolto = Ascolto.shared
     private let carrello = Carrello.shared
     private let prezzi = PrezziCerca.shared
@@ -537,7 +545,7 @@ struct ScavaView: View {
     /// Telefono girato: lo scaffale a tutta larghezza, sotto disco, traccia e tasti su una riga.
     private var largo: Bool { altezza == .compact }
     /// Il telefono può girare solo con il Digging a schermo e niente sopra.
-    private var puoGirare: Bool { scheda == nil && versioniDi == nil && !voci.isEmpty }
+    private var puoGirare: Bool { scheda == nil && versioniDi == nil && uscito == nil && !voci.isEmpty }
     /// Il disco di cui si leggono nome e prezzo: mentre la fila scorre quello che passa al centro, da ferma quello che suona.
     private var mostrato: Int {
         let k = scaffale.stato.fermo ? pos : scaffale.stato.foco
@@ -596,7 +604,13 @@ struct ScavaView: View {
             .padding(.bottom, largo ? max(0, 8 - g.safeAreaInsets.bottom) : 16)
         }
         .background(Color.black.ignoresSafeArea())
+        .overlay { if let u = uscito { pagina(u).id(u.id) } }
         .preferredColorScheme(.dark)
+        .sheet(item: $condividiLink) { u in
+            if let link = URL(string: "https://www.discogs.com/release/\(u.voce.id)") {
+                FoglioLink(testo: u.voce.nome, link: link).presentationDetents([.medium, .large])
+            }
+        }
         .task {
             Suoni.chatCarica()
             try? await Task.sleep(for: .milliseconds(500))
@@ -630,10 +644,9 @@ struct ScavaView: View {
 
     /// Lo scaffale 3D; sopra, al centro, il lettore ufficiale di YouTube quando la traccia è un video.
     private var zona: some View {
-        TelaScaffale(scena: scaffale, margineTasto: 14) { id, _ in
+        TelaScaffale(scena: scaffale, margineTasto: 14) { id, da in
             guard let v = voci.first(where: { $0.id == id }) else { return }
-            Suoni.tocco()
-            inVerticale { scheda = v }
+            esce(v, da)
         }
         .overlay {
             GeometryReader { g in
@@ -652,6 +665,55 @@ struct ScavaView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: videoMostrato)
+    }
+
+    /// V107 · Il disco esce dalla fila con la sua pagina: Ascolta, Carrello, Condividi, Scheda (la scheda completa di prima).
+    /// Con il telefono girato, prima l'app torna dritta.
+    private func esce(_ v: VoceCerca, _ da: CGRect) {
+        guard uscito == nil else { return }
+        Suoni.tocco()
+        if ascolto.fonte == .video, ascolto.suona { ascolto.playPausa() }      // il video non può suonare coperto (regola di YouTube)
+        if largo {
+            inVerticale { scaffale.esce(v.id); uscito = Uscito(voce: v, da: CGRect(x: 180, y: 300, width: 6, height: 150)) }
+        } else {
+            scaffale.esce(v.id)
+            uscito = Uscito(voce: v, da: da)
+        }
+    }
+
+    private func pagina(_ u: Uscito) -> some View {
+        let v = u.voce
+        let p = prezzi.prezzo(v.id)
+        let nota: String = p.map { $0.da == nil ? "" : "\($0.inVendita) in vendita" } ?? ""
+        return DiscoFuori(copertina: v.copertina ?? v.miniatura, titolo: v.album, artista: v.artista, etichetta: v.etichetta,
+                          prezzo: PrezziCerca.testo(p), nota: nota,
+                          disco: [("Etichetta", v.etichetta), ("Uscita", v.anno), ("Formato", v.formato), ("Genere", v.genere),
+                                  ("Have · Want", "\(RigaCerca.numero(v.have)) · \(RigaCerca.numero(v.want))")],
+                          stampa: [("Etichetta", v.etichetta), ("Paese", v.paese), ("Uscita", v.anno), ("Formato", v.formato)],
+                          tasti: [TastoFuori(nome: "Ascolta") { _ in
+                                      Suoni.tocco()
+                                      chiudiPagina()
+                                      if let k = voci.firstIndex(where: { $0.id == v.id }) {
+                                          if pos != k { pos = k } else { ascolto.playPausa() }
+                                      }
+                                  },
+                                  TastoFuori(nome: carrello.contiene(v.id) ? "Nel carrello" : "Carrello", acceso: carrello.contiene(v.id)) { _ in
+                                      Suoni.tocco()
+                                      if v.masterID != nil { chiudiPagina(); versioniDi = v; return }      // con più stampe si sceglie quale
+                                      if !carrello.contiene(v.id) {
+                                          carrello.metti(v, prezzo: prezzi.prezzo(v.id), valuta: seller.currency)
+                                          UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                      }
+                                  },
+                                  TastoFuori(nome: "Condividi") { _ in Suoni.tocco(); condividiLink = u },
+                                  TastoFuori(nome: "Scheda") { _ in Suoni.tocco(); chiudiPagina(); scheda = v }],
+                          da: u.da,
+                          chiudi: { chiudiPagina() })
+    }
+
+    private func chiudiPagina() {
+        uscito = nil
+        scaffale.esce(nil)
     }
 
     /// Scheda, stampe e uscita si aprono in verticale: se il telefono è girato, prima l'app torna dritta.
@@ -692,7 +754,7 @@ struct ScavaView: View {
     private func info(_ v: VoceCerca) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(v.nome).font(.system(size: largo ? 18 : 20, weight: .bold)).lineLimit(1)
-                .onTapGesture { if videoMostrato { Suoni.tocco(); inVerticale { scheda = v } } }   // V90: col video la scheda si apre dal nome
+                .onTapGesture { if let s = scaffale.centrale(), s.id == v.id { esce(v, s.riquadro) } }   // V107: il disco al centro esce dal suo nome
             Text(v.meta).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
             let p = prezzi.prezzo(v.id)
             (Text(PrezziCerca.testo(p)).foregroundColor(Theme.money).fontWeight(.bold)

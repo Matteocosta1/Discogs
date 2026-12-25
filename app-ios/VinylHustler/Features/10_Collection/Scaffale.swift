@@ -5,15 +5,13 @@ import simd
 import SwiftUI
 import UIKit
 
-/// V104 · LO SCAFFALE 3D della Collection (al posto della Pila), come nel mock-up approvato:
-///   le costine in fila su un arco leggero, con la riga verde dove poggiano;
-///   due dita che si allargano: le costine girano e mostrano le copertine (stringendo tornano costine);
-///   i dischi si sfogliano al centro dello schermo: al centro la costina di taglio, ai lati le copertine a 66° verso il centro;
-///   un dito di lato: la fila segue il dito, lasciando continua con la spinta e si ferma su un disco;
-///   tocco su una costina: si apre lì; tocco su una copertina: quel disco si sceglie.
-/// La scena è RealityKit; il movimento si calcola a ogni fotogramma (fino a 120 al secondo) fuori da SwiftUI.
-/// V105 · lo stesso scaffale serve anche al Digging di Cerca: la scena lavora su `DiscoScaffale` (non più solo sui dischi
-/// della Collection), avvisa quando la fila si ferma e sa portare un disco al centro.
+/// V107 · LO SFOGLIO della Collection e del Digging, come nel mock-up approvato: la ruota di Plastic.
+///   I dischi stanno in piedi su una ruota, con la costina verso chi guarda, come le pagine di un libro aperto.
+///   Il dito gira la ruota: ogni disco passa da un lato all'altro di taglio; nessuna copertina gira su sé stessa.
+///   La fila è un giro: dopo l'ultimo torna il primo. Due dita, o l'icona, chiudono le copertine in costine;
+///   tocco su una costina: si apre lì; tocco su una copertina (o sul nome sotto): quel disco esce.
+/// La scena è RealityKit; il movimento si calcola a ogni fotogramma (120 al secondo) fuori da SwiftUI.
+/// Le misure della ruota vengono dal video di Plastic: raggio 2,407 dischi, un disco ogni 0,27, camera a 2,31.
 
 // MARK: - Un disco per lo scaffale
 
@@ -46,52 +44,81 @@ extension DiscoColl {
 
 // MARK: - Un disco nella scena
 
+/// Un disco in piedi: la costina davanti (z = 0), la copertina su tutte e due le facce che vanno in dentro, e sotto il suo riflesso.
 @MainActor final class DiscoScena {
     let indice: Int
     let w: Float, h: Float, t: Float
     let radice = Entity()
-    let copertina: ModelEntity
-    let costaDestra: ModelEntity
-    let costaSinistra: ModelEntity
+    private let facce: [ModelEntity]
+    private let coste: [ModelEntity]
+    private let riflessi: [ModelEntity]
+    private let riflessiCosta: [ModelEntity]
     var texCop: TextureResource?
     var texCosta: TextureResource?
     var luceCop = -1
     var luceCosta = -1
-    var ry: Float = 0
+    var th: Float = 0
 
     init(indice: Int, w: Float, h: Float, t: Float) {
         self.indice = indice; self.w = w; self.h = h; self.t = t
-        let scuro = UnlitMaterial(color: UIColor(white: 0.07, alpha: 1))
-        let corpo = ModelEntity(mesh: .generateBox(width: w, height: h, depth: t), materials: [scuro])
-        copertina = ModelEntity(mesh: .generatePlane(width: w, height: h), materials: [UnlitMaterial(color: UIColor(white: 0.13, alpha: 1))])
-        copertina.position = SIMD3<Float>(0, 0, t / 2 + 0.0008)
-        costaDestra = ModelEntity(mesh: .generatePlane(width: t, height: h), materials: [UnlitMaterial(color: UIColor(white: 0.16, alpha: 1))])
-        costaDestra.position = SIMD3<Float>(w / 2 + 0.0008, 0, 0)
-        costaDestra.orientation = simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(0, 1, 0))
-        costaSinistra = ModelEntity(mesh: .generatePlane(width: t, height: h), materials: [UnlitMaterial(color: UIColor(white: 0.16, alpha: 1))])
-        costaSinistra.position = SIMD3<Float>(-w / 2 - 0.0008, 0, 0)
-        costaSinistra.orientation = simd_quatf(angle: -.pi / 2, axis: SIMD3<Float>(0, 1, 0))
-        radice.addChild(corpo); radice.addChild(copertina); radice.addChild(costaDestra); radice.addChild(costaSinistra)
+        let corpo = ModelEntity(mesh: .generateBox(width: t, height: h, depth: w), materials: [UnlitMaterial(color: UIColor(white: 0.05, alpha: 1))])
+        corpo.position = SIMD3<Float>(0, h / 2, -w / 2)
+        func faccia(_ lato: Float, _ y: Float, _ giu: Bool = false) -> ModelEntity {
+            let e = ModelEntity(mesh: giu ? Self.capovolto(w, h) : .generatePlane(width: w, height: h), materials: [UnlitMaterial(color: UIColor(white: 0.13, alpha: 1))])
+            e.position = SIMD3<Float>(lato * (t / 2 + 0.0006), y, -w / 2)
+            e.orientation = simd_quatf(angle: lato * .pi / 2, axis: SIMD3<Float>(0, 1, 0))
+            return e
+        }
+        func costa(_ y: Float, _ giu: Bool = false) -> ModelEntity {
+            let e = ModelEntity(mesh: giu ? Self.capovolto(t, h) : .generatePlane(width: t, height: h), materials: [UnlitMaterial(color: UIColor(white: 0.16, alpha: 1))])
+            e.position = SIMD3<Float>(0, y, 0.0006)
+            return e
+        }
+        facce = [faccia(1, h / 2), faccia(-1, h / 2)]
+        coste = [costa(h / 2)]
+        // il riflesso: gli stessi piani sotto il pavimento, con l'immagine capovolta (la sfumatura verso il nero la mette la pagina)
+        riflessi = [faccia(1, -h / 2 - 0.004, true), faccia(-1, -h / 2 - 0.004, true)]
+        riflessiCosta = [costa(-h / 2 - 0.004, true)]
+        radice.addChild(corpo)
+        for e in facce + coste + riflessi + riflessiCosta { radice.addChild(e) }
     }
 
-    /// La luce cambia con l'angolo: si ritocca il materiale solo quando cambia davvero (a scatti di 1/24).
+    /// Un piano verticale come `generatePlane`, ma con l'immagine capovolta dall'alto in basso.
+    private static func capovolto(_ w: Float, _ h: Float) -> MeshResource {
+        var d = MeshDescriptor(name: "capovolto")
+        d.positions = MeshBuffers.Positions([SIMD3<Float>(-w / 2, -h / 2, 0), SIMD3<Float>(w / 2, -h / 2, 0), SIMD3<Float>(w / 2, h / 2, 0), SIMD3<Float>(-w / 2, h / 2, 0)])
+        d.normals = MeshBuffers.Normals([SIMD3<Float>](repeating: SIMD3<Float>(0, 0, 1), count: 4))
+        d.textureCoordinates = MeshBuffers.TextureCoordinates([SIMD2<Float>(0, 1), SIMD2<Float>(1, 1), SIMD2<Float>(1, 0), SIMD2<Float>(0, 0)])
+        d.primitives = .triangles([0, 1, 2, 0, 2, 3])
+        return (try? MeshResource.generate(from: [d])) ?? .generatePlane(width: w, height: h)
+    }
+
+    /// La luce cambia con il posto sulla ruota: si ritocca il materiale solo quando cambia davvero (a scatti di 1/24).
     func illumina(copertina lc: Float, costa ls: Float) {
         let a = Int((lc * 24).rounded()), b = Int((ls * 24).rounded())
         if a != luceCop {
             luceCop = a
-            copertina.model?.materials = [Self.materiale(texCop, luce: CGFloat(a) / 24, fondo: 0.13)]
+            let m = Self.materiale(texCop, luce: CGFloat(a) / 24, fondo: 0.13)
+            for e in facce { e.model?.materials = [m] }
+            let r = Self.materiale(texCop, luce: CGFloat(a) / 24 * 0.34, fondo: 0.13)
+            for e in riflessi { e.model?.materials = [r] }
         }
         if b != luceCosta {
             luceCosta = b
             let m = Self.materiale(texCosta, luce: CGFloat(b) / 24, fondo: 0.16)
-            costaDestra.model?.materials = [m]; costaSinistra.model?.materials = [m]
+            for e in coste { e.model?.materials = [m] }
+            let r = Self.materiale(texCosta, luce: CGFloat(b) / 24 * 0.34, fondo: 0.16)
+            for e in riflessiCosta { e.model?.materials = [r] }
         }
     }
 
     static func materiale(_ tex: TextureResource?, luce: CGFloat, fondo: CGFloat) -> UnlitMaterial {
-        guard let tex else { return UnlitMaterial(color: UIColor(white: fondo * luce, alpha: 1)) }
         var m = UnlitMaterial()
-        m.color = .init(tint: UIColor(white: luce, alpha: 1), texture: .init(tex))
+        if let tex {
+            m.color = .init(tint: UIColor(white: luce, alpha: 1), texture: .init(tex))
+        } else {
+            m.color = .init(tint: UIColor(white: fondo * luce, alpha: 1))
+        }
         return m
     }
 }
@@ -99,61 +126,68 @@ extension DiscoColl {
 // MARK: - La scena e il suo movimento
 
 @MainActor final class ScaffaleScena: NSObject {
-    enum Fase { case fermo, dito, spinta, assesta, pizzico }
+    enum Fase { case fermo, dito, scivola, libera, pizzico }
 
     let stato = ScaffaleStato()
     let radice = Entity()
     private let camera = PerspectiveCamera()
-    private var riga: [ModelEntity] = []
     private var link: CADisplayLink?
     private var usi = 0                                    // in quante viste è a schermo (girando il telefono, per un attimo due)
 
     // i dischi
     private(set) var dischi: [DiscoScaffale] = []
-    /// V105 · la fila si è fermata su questo disco (il Digging fa partire la sua traccia).
+    /// V105 · la fila si è fermata su questo disco.
     var fermato: (@MainActor (Int) -> Void)?
-    private var meta: Int?                                 // il disco chiesto con `porta` (vale fino alla prossima fermata)
-    private var senzaAvviso = false                        // la fila si riassesta perché è girato il telefono: non è una fermata
     private var grandi: [Int: URL] = [:]                   // copertine migliori arrivate dopo (dalla scheda del disco)
-    private var misure: [SIMD3<Float>] = []                 // larghezza, altezza, spessore
-    private var posW: [Float] = []                         // le costine attaccate
-    private var pos: [Float] = []                          // adesso
     private var vivi: [Int: DiscoScena] = [:]
     private var inCarico: Set<URL> = []
     private static var copertine: [URL: TextureResource] = [:]
     private static var ordine: [URL] = []
     private static var colori: [URL: UIColor] = [:]
 
-    // il movimento
+    // V107 · la ruota di Plastic, misurata dal loro video: raggio 2,407 dischi, un disco ogni 0,27, camera a 2,31
+    private let R: Float = 2.407
+    private let D: Float = 2.31
+    private let passoA: Float = 0.27                       // tra due dischi, con le copertine aperte
+    private let spesso: Float = 0.044                      // tutte le costine uguali e sottili
+    private var passoC: Float { spesso + 0.004 }           // tra due costine, chiuse
+    private let occhioY: Float = 0.52
+    private let tt: Float = .pi / 2 - asin(2.407 / (2.407 + 2.31))      // fin dove la ruota si vede
+    private let onda: Float = 9
+
+    // il movimento: c = il disco al centro (con la virgola), v = dischi al secondo, a = 0 costine · 1 copertine
     private var fase = Fase.fermo
-    private var ai: Float = 0, ax: Float = 0, axT: Float = 0, axV: Float = 0, vx: Float = 0
-    private var c: Float = 0, cT: Float = 0, cV: Float = 0
-    private var apri: Float = 0, apriT: Float = 0, apriV: Float = 0
-    private var shRaw: Float = 0, lo: Float = 0, hi: Float = 0, centro: Float = 0
+    private var c: Float = 0, v: Float = 0, meta: Float = 0, om: Float = 10.5
+    private var a: Float = 0, aT: Float = 0, aS: Float = 0, aV: Float = 0, sV: Float = 0
+    private var off: Float = 0                             // dove stava la costina toccata, finché si apre
     private var sporco = true
-    private var ax0: Float = 0, apri0: Float = 0
+    private var senzaAvviso = false
+    // il dito
+    private var ditoGiu = false, mosso = false, corre = false
+    private var x0: CGFloat = 0, c0: Float = 0, cPrima: Float = 0, tPrima = CACurrentMediaTime()
+    private var a0: Float = 0
     private var ignoraDito = false
-    private var fuoriBordo = false
-    private var ultimoTic = CACurrentMediaTime()
+    // il varco: i dischi si scostano attorno a quello uscito
+    private var vr: Float = 0, vT: Float = 0, vv: Float = 0, vi = 0
+    private(set) var uscito: Int?
 
     // l'inquadratura
     private var W: CGFloat = 0, H: CGFloat = 0
-    private var largo = false
-    private var D: Float = 4, R: Float = 4, pxU: Float = 100, halfW: Float = 1
-    private let occhioY: Float = 0.04
-    private var miraY: Float = -0.03
-    private let pavimento: Float = -0.5
-    private let tn = Float(tan(11.0 * Double.pi / 180))
+    private var S: Float = 100                             // l'altezza in punti del disco al centro
+    private var ultimoTic = CACurrentMediaTime()
+    /// Dove sta la tela sullo schermo (la scrive la vista).
+    var origine = CGPoint.zero
 
     // la vibrazione
     private let tic = UISelectionFeedbackGenerator()
     private let morbido = UIImpactFeedbackGenerator(style: .soft)
     private let medio = UIImpactFeedbackGenerator(style: .medium)
-    private let secco = UIImpactFeedbackGenerator(style: .rigid)
 
     override init() {
         super.init()
-        camera.camera.fieldOfViewInDegrees = 22
+        camera.camera.fieldOfViewOrientation = .vertical
+        camera.camera.fieldOfViewInDegrees = 40
+        camera.camera.near = 0.05
         radice.addChild(camera)
     }
 
@@ -163,7 +197,7 @@ extension DiscoColl {
         usi += 1
         guard link == nil else { return }
         let l = CADisplayLink(target: self, selector: #selector(giro(_:)))
-        l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
         l.add(to: .main, forMode: .common)
         link = l
         tic.prepare()
@@ -177,123 +211,59 @@ extension DiscoColl {
         link = nil
     }
 
-    /// `copertine`: la prima volta parte con le copertine aperte sul primo disco (il Digging).
+    /// `copertine`: la prima volta parte con le copertine aperte sul primo disco.
     func metti(_ nuovi: [DiscoScaffale], copertine: Bool = false) {
         let vecchi = dischi.map(\.id), ids = nuovi.map(\.id)
         guard ids != vecchi else { return }
-        // V105 · dischi aggiunti in coda (le pagine dopo del Digging): la fila non si tocca, si allunga soltanto
+        // dischi aggiunti in coda (le pagine dopo del Digging): la fila non si tocca, si allunga soltanto
         if !vecchi.isEmpty, ids.count > vecchi.count, Array(ids.prefix(vecchi.count)) == vecchi {
-            for d in nuovi[vecchi.count...] {
-                let m = Self.misura(d.formato)
-                if let ultimo = misure.last, let x = posW.last { posW.append(x + (ultimo.z + m.z) / 2 + 0.012) } else { posW.append(0) }
-                misure.append(m)
-            }
             dischi = nuovi
-            while pos.count < posW.count { pos.append((pos.last ?? 0) + 0.27) }     // il passo vero lo rifà `disponi`
             sporco = true
             return
         }
         let prima = dischi.isEmpty
         dischi = nuovi
-        misure = nuovi.map { Self.misura($0.formato) }
-        posW = []
-        var x: Float = 0
-        for i in misure.indices {
-            if i > 0 { x += (misure[i - 1].z + misure[i].z) / 2 + 0.012 }
-            posW.append(x)
-        }
-        pos = posW
         for d in vivi.values { d.radice.removeFromParent() }
         vivi = [:]
-        meta = nil
-        let n = Float(max(0, nuovi.count - 1))
-        if prima, copertine {
-            apri = 1; apriT = 1; stato.copertine = true
-            ai = 0; ax = 0; axT = 0; c = 0; cT = 0
-            fase = .fermo
-        } else if prima {
-            apri = 0; apriT = 0; stato.copertine = false
-            fase = .fermo
-            partenza()
+        uscito = nil; vr = 0; vT = 0; vv = 0
+        let n = Float(max(1, nuovi.count))
+        if prima {
+            let su: Float = copertine ? 1 : 0
+            a = su; aT = su; aS = su; aV = 0; sV = 0; stato.copertine = copertine
+            c = 0
         } else {
-            c = min(max(0, c), n); cT = c
-            ai = (apriT >= 0.5 ? c.rounded() : c); ax = 0; axT = 0
-            if apriT >= 0.5 { c = ai; cT = ai }
-            fase = .fermo
+            c = Self.modulo(c.rounded(), n)
         }
+        v = 0; meta = c; off = 0; fase = .fermo
         sporco = true
     }
 
-    /// La prima volta: le costine, dal disco più recente a sinistra (o tutte in mezzo, se ci stanno).
-    private func partenza() {
-        guard !posW.isEmpty, W > 0 else { ai = 0; ax = 0; axT = 0; c = 0; cT = 0; return }
-        let l = limiti(posW, 0)
-        ai = 0; ax = posW[0] + l.1; axT = ax
-        c = min(max(0, indice(posW, -l.1)), Float(posW.count - 1)); cT = c
+    /// Quanto è alto il disco al centro e dove poggia, in una tela grande così (serve anche alla pagina, per la riga verde).
+    static func misure(_ size: CGSize) -> (lato: CGFloat, base: CGFloat) {
+        let largo = size.width > size.height * 1.25
+        let lato = max(40, min(size.height * 0.84, size.width / (largo ? 2.66 : 2.4)))
+        return (lato, size.height / 2 + lato * 0.52)
     }
 
     func misuraSchermo(_ size: CGSize) {
         guard size.width > 2, size.height > 2, size.width != W || size.height != H else { return }
-        let primaVolta = W == 0
         W = size.width; H = size.height
-        largo = W > H * 1.25
-        let asp = Float(W / H)
-        let fH: Float = largo ? 0.73 : 0.55, fW: Float = largo ? 0.44 : 0.62     // V106: dischi più alti (+10%)
-        D = max(1 / (fH * 2 * tn), 1 / (fW * 2 * tn * asp))
-        miraY = largo ? 0.03 : -0.04
-        halfW = D * tn * asp
-        R = max(3.4, halfW * 3)
-        pxU = Float(H) / (2 * D * tn)
-        camera.look(at: SIMD3<Float>(0, miraY, 0), from: SIMD3<Float>(0, occhioY, D), relativeTo: nil)
-        disegnaRiga()
-        if primaVolta, apriT < 0.5, fase == .fermo { partenza() }
-        else if apriT < 0.5, fase == .fermo { assesta(0); senzaAvviso = true }
+        S = Float(Self.misure(size).lato)
+        camera.camera.fieldOfViewInDegrees = 2 * atan(Float(H) / (2 * S * D)) * 180 / .pi
+        camera.position = SIMD3<Float>(0, occhioY, D)
         sporco = true
-    }
-
-    /// 12" alto 1; 10" e 7" più bassi; lo spessore dal formato (un doppio è più spesso).
-    static func misura(_ formato: String) -> SIMD3<Float> {
-        let f = formato.lowercased()
-        let h: Float = f.contains("7\"") ? 0.59 : (f.contains("10\"") ? 0.82 : 1)
-        var n: Float = 1
-        if let x = f.firstIndex(where: { $0 == "×" || $0 == "x" }), x > f.startIndex,
-           let q = Float(String(f[f.index(before: x)])) { n = min(4, max(1, q)) }
-        let t: Float = min(0.08, 0.022 + 0.016 * (f.contains("7\"") ? 0.6 : (0.85 * n + 0.15)))   // V106: costine più strette
-        return SIMD3<Float>(h, h, t)
     }
 
     // MARK: conti di base
 
-    private func posA(_ P: [Float], _ f: Float) -> Float {
-        let n = P.count
-        guard n > 1 else { return 0 }
-        let i = min(max(0, Int(f.rounded(.down))), n - 2)
-        return P[i] + (P[i + 1] - P[i]) * (f - Float(i))
-    }
-
-    /// L'indice (con la virgola) del disco che sta nel punto x della fila.
-    private func indice(_ P: [Float], _ x: Float) -> Float {
-        let n = P.count
-        guard n > 1 else { return 0 }
-        if x <= P[0] { let p = P[1] - P[0]; return (x - P[0]) / (p == 0 ? 1 : p) }
-        if x >= P[n - 1] { let p = P[n - 1] - P[n - 2]; return Float(n - 1) + (x - P[n - 1]) / (p == 0 ? 1 : p) }
-        var a = 0, b = n - 1
-        while b - a > 1 { let m = (a + b) / 2; if P[m] <= x { a = m } else { b = m } }
-        let p = P[b] - P[a]
-        return Float(a) + (x - P[a]) / (p == 0 ? 1 : p)
-    }
-
-    private func elastico(_ d: Float) -> Float { 0.5 * d / (1 + d) }
-
-    /// Copertine: dal primo all'ultimo al centro. Costine: dentro lo schermo (o in mezzo, se ci stanno tutte).
-    private func limiti(_ P: [Float], _ a: Float) -> (Float, Float) {
-        guard let primo = P.first, let ultimo = P.last else { return (0, 0) }
-        if a >= 0.5 { return (-ultimo, -primo) }
-        let E = halfW * 0.94
-        let l = primo - misure[0].z / 2, r = ultimo + misure[misure.count - 1].z / 2
-        if r - l <= 2 * E { let m = -(l + r) / 2; return (m, m) }
-        return (E - r, -E - l)
-    }
+    private static func modulo(_ x: Float, _ n: Float) -> Float { let r = x.truncatingRemainder(dividingBy: n); return r < 0 ? r + n : r }
+    private func mod(_ i: Int) -> Int { let n = dischi.count; return ((i % n) + n) % n }
+    private func liscio(_ x: Float) -> Float { let t = min(max(0, x), 1); return t * t * (3 - 2 * t) }
+    private func mx(_ p: Float, _ q: Float, _ k: Float) -> Float { p + (q - p) * k }
+    /// Il disco più vicino al centro.
+    private var alCentro: Int { dischi.isEmpty ? 0 : mod(Int(c.rounded())) }
+    /// Quanti punti di dito per passare un disco.
+    private var puntiDisco: Float { S * (a > 0.5 ? passoA : passoC) }
 
     // MARK: il fotogramma
 
@@ -305,76 +275,77 @@ extension DiscoColl {
         if stato.fermo != f { stato.fermo = f }
     }
 
-    private func molla(_ x: inout Float, _ v: inout Float, _ T: Float, _ k: Float, _ dt: Float) -> Bool {
-        if abs(T - x) < 0.0006, abs(v) < 0.003 { x = T; v = 0; return false }
-        v += (k * (T - x) - 2 * k.squareRoot() * v) * dt
-        x += v * dt
-        return true
+    /// Una molla senza rimbalzo, a passi piccoli (resta uguale a 60 e a 120 fotogrammi).
+    private func molla(_ x: inout Float, _ vel: inout Float, _ T: Float, _ o: Float, _ dt: Float) {
+        let n = max(1, Int((dt / 0.004).rounded(.up))), h = dt / Float(n)
+        for _ in 0..<n { vel += (o * o * (T - x) - 2 * o * vel) * h; x += vel * h }
     }
 
     private func passo(_ dt: Float) -> Bool {
         guard !dischi.isEmpty else { return false }
-        var m = fase == .dito || fase == .pizzico
-        if fase == .spinta {
-            ax += vx * dt; vx *= exp(-dt * 3.4); m = true
-            let fuori = shRaw > hi + 0.02 || shRaw < lo - 0.02
-            if abs(vx) < 0.45 || fuori {
-                if fuori, !fuoriBordo { fuoriBordo = true; secco.impactOccurred() }
-                assesta(fuori ? 0 : vx)
+        var m = false
+        switch fase {
+        case .scivola:
+            // rallenta fino al disco scelto senza strappi: la molla si stringe solo negli ultimi dischi
+            let n = max(1, Int((dt / 0.004).rounded(.up))), h = dt / Float(n)
+            for _ in 0..<n {
+                let d = meta - c, o = mx(om, 10.5, liscio(1 - abs(d) / 1.7))
+                v += (o * o * d - 2 * o * v) * h; c += v * h
+            }
+            m = true
+            if abs(meta - c) < 0.0009, abs(v) < 0.012 { c = meta; v = 0; fermati() }
+        case .libera:                                       // le costine: corrono e si fermano dove capita
+            v *= exp(-dt * 2.5); c += v * dt; m = true
+            if abs(v) < 0.35 { v = 0; fermati() }
+        case .dito, .pizzico: m = true
+        case .fermo: break
+        }
+        if fase != .pizzico {
+            if abs(aT - a) > 0.0006 || abs(aV) > 0.004 {      // due molle in fila: parte morbida e arriva morbida
+                molla(&aS, &sV, aT, 16, dt)
+                molla(&a, &aV, aS, 16, dt)
+                m = true
+            } else if a != aT {
+                a = aT; aS = aT; aV = 0; sV = 0; m = true
+                if a > 0.5 { off = 0 }
             }
         }
-        if fase == .dito || fase == .spinta { cT = min(max(0, centro), Float(dischi.count - 1)) }   // si sfogliano al centro
-        if fase == .assesta {
-            if molla(&ax, &axV, axT, 170, dt) { m = true } else {
-                fase = .fermo; fuoriBordo = false
-                let k = min(max(0, meta ?? Int(cT.rounded())), dischi.count - 1)
-                meta = nil
-                if !senzaAvviso { fermato?(k) }
-                senzaAvviso = false
-            }
-        }
-        if molla(&c, &cV, cT, 420, dt) { m = true }
-        if fase != .pizzico, molla(&apri, &apriV, apriT, 115, dt) { m = true }
+        if abs(vT - vr) > 0.0008 || abs(vv) > 0.004 { molla(&vr, &vv, vT, 11, dt); m = true }
         return m
     }
 
-    /// Si ferma: con le copertine su un disco al centro, con le costine dentro lo schermo.
-    private func assesta(_ v: Float) {
-        let n = dischi.count
-        guard n > 0, pos.count == n else { return }
+    private func fermati() {
+        let n = Float(dischi.count)
+        fase = .fermo
+        c = Self.modulo(c, n)
+        if aT > 0.5 { c = Self.modulo(c.rounded(), n) }
+        meta = c
+        if !senzaAvviso { fermato?(alCentro) }
         senzaAvviso = false
-        let cR = indice(pos, -shRaw)
-        if apriT >= 0.5 {
-            let k = min(max(0, Int((cR + v * 0.05).rounded())), n - 1)
-            ai = Float(k); ax = pos[k] + shRaw; axT = 0; cT = Float(k)
-        } else {
-            let l = limiti(posW, 0)
-            let a = min(max(-0.5, cR), Float(n) - 0.5)
-            let sW = min(max(l.0, -posA(posW, a)), l.1)
-            ai = a; ax = posA(pos, a) + shRaw; axT = posA(posW, a) + sW
-            cT = min(max(0, indice(posW, -sW)), Float(n - 1))
-        }
-        axV = 0; vx = 0; fase = .assesta
     }
 
+    private func versoDisco(_ m: Float) {
+        let d = m - c
+        meta = m
+        om = abs(d) < 1e-4 ? 10.5 : min(max(3.4, abs(v) / abs(d)), 10.5)
+        if (v < 0) != (d < 0) || v == 0 { om = max(om, 8) }
+        fase = .scivola
+    }
+
+    /// Porta al centro il disco i, per la strada più corta del giro.
     private func vaiA(_ i: Int) {
-        guard pos.indices.contains(i) else { return }
-        ai = Float(i); ax = pos[i] + shRaw; axV = 0; axT = 0; cT = Float(i); fase = .assesta
-        senzaAvviso = false
+        let n = Float(dischi.count)
+        guard n > 0 else { return }
+        var d = Self.modulo(Float(i) - c, n)
+        if d > n / 2 { d -= n }
+        versoDisco((c + d).rounded())
     }
 
-    /// V105 · Porta il disco `i` al centro (i tasti ✕ e carrello del Digging). Con le costine la fila resta dentro lo schermo.
+    /// V105 · Porta il disco `i` al centro (i tasti ✕ e carrello del Digging).
     func porta(_ i: Int) {
-        let n = dischi.count
-        guard n > 0, pos.count == n else { return }
-        let k = min(max(0, i), n - 1)
-        if apriT >= 0.5 { vaiA(k); return }
-        let l = limiti(posW, 0)
-        let sW = min(max(l.0, -posW[k]), l.1)
-        ai = Float(k); ax = pos[k] + shRaw; axT = posW[k] + sW
-        cT = min(max(0, indice(posW, -sW)), Float(n - 1))
-        axV = 0; vx = 0; fase = .assesta
-        meta = k; senzaAvviso = false
+        guard !dischi.isEmpty else { return }
+        senzaAvviso = false
+        vaiA(min(max(0, i), dischi.count - 1))
     }
 
     /// V105 · Una copertina migliore per un disco (dalla sua scheda): prende il posto di quella piccola.
@@ -390,64 +361,101 @@ extension DiscoColl {
         }
     }
 
-    /// Costine ↔ copertine (dal tasto, dal pizzico o da un tocco su una costina).
-    func mostraCopertine(_ si: Bool, su i: Int? = nil) {
-        guard !dischi.isEmpty else { return }
-        apriT = si ? 1 : 0
-        if stato.copertine != si { stato.copertine = si; morbido.impactOccurred() }
-        if si { vaiA(min(max(0, i ?? Int(centro.rounded())), dischi.count - 1)) } else { assesta(0) }
+    /// Dove sta adesso la costina i nella fila chiusa, rispetto al centro.
+    private func xCosta(_ i: Int) -> Float {
+        let n = Float(dischi.count)
+        var d = Self.modulo(Float(i) - c, n)
+        if d > n / 2 { d -= n }
+        return d * passoC
     }
 
-    /// Dove sta ogni disco: angolo, passo, arco, luce.
+    /// Costine ↔ copertine (dal tasto, dal pizzico o da un tocco su una costina): si apre dal disco scelto.
+    func mostraCopertine(_ si: Bool, su i: Int? = nil) {
+        guard !dischi.isEmpty else { return }
+        if si {
+            let j = i ?? alCentro
+            off = a < 0.5 ? xCosta(j) : 0
+            c = Float(j); v = 0; meta = c; fase = .fermo; aT = 1
+            fermato?(j)
+        } else {
+            aT = 0; off = 0
+        }
+        if stato.copertine != si { stato.copertine = si; morbido.impactOccurred() }
+        sporco = true
+    }
+
+    /// V107 · Il disco è uscito dalla fila (la sua pagina è aperta): non si disegna, quelli accanto si scostano e la ruota
+    /// porta al centro il suo posto. `nil` = è tornato.
+    func esce(_ id: Int?) {
+        if let id, let k = dischi.firstIndex(where: { $0.id == id }) {
+            uscito = k; vi = k; vT = 1
+            if alCentro != k || fase != .fermo { senzaAvviso = true; vaiA(k) }
+        } else {
+            uscito = nil; vT = 0
+        }
+        sporco = true
+    }
+
+    /// Dove sta ogni disco: n è la strada fatta sul bordo della ruota dal centro in fuori, n / R il suo angolo. La ruota gira
+    /// intera, i dischi tra loro stanno fermi: nessuna copertina gira su sé stessa. Chiusa, le costine si toccano.
     private func disponi() {
-        let n = dischi.count
-        guard n > 0, W > 0 else { return }
-        let a = min(max(0, apri), 1)
-        // il passo tra un disco e il prossimo: costine attaccate; copertine larghe vicino al centro e fitte ai lati
-        if pos.count != n { pos = posW }
-        pos[0] = 0
-        for i in 1..<max(1, n) {
-            let muro = (misure[i - 1].z + misure[i].z) / 2 + 0.012
-            let um = Float(i) - 0.5 - c
-            let vent: Float = abs(um) > 9 ? 0.27 : 0.27 + 0.15 * exp(-(um * um) / 3)
-            pos[i] = pos[i - 1] + muro + (vent - muro) * a
+        let N = dischi.count
+        guard N > 0, W > 0 else { return }
+        let ag = min(max(0, a), 1)
+        let f = Int(c.rounded(.down)), fr = c - Float(f)
+        let apertura = liscio(ag * 1.6)
+        let offOra = off * (1 - apertura)
+        let TM = tt * 1.04, LIM = R * TM + passoA * 2
+        var visti = Set<Int>()
+        var vd: Float = 0, viOra = 0
+        if vr > 0.0005 {
+            vd = liscio(vr) * min(0.62, 0.34 / R + 0.10)
+            var d = Self.modulo(Float(vi) - c, Float(N))
+            if d > Float(N) / 2 { d -= Float(N) }
+            viOra = Int((d + c).rounded())
         }
-        let sh = ax - posA(pos, ai)
-        let l = limiti(pos, fase == .pizzico ? a : apriT)
-        var sd = sh
-        if sd > l.1 { sd = l.1 + elastico(sd - l.1) } else if sd < l.0 { sd = l.0 - elastico(l.0 - sd) }
-        shRaw = sh; lo = l.0; hi = l.1
-        centro = indice(pos, -sd)
-        // solo i dischi che si vedono stanno nella scena (una collezione può averne migliaia)
-        let bordo = halfW * 1.25
-        let primo = max(0, Int(indice(pos, -bordo - sd).rounded(.down)) - 1)
-        let ultimo = min(n - 1, Int(indice(pos, bordo - sd).rounded(.up)) + 1)
-        for (i, d) in vivi where i < primo - 4 || i > ultimo + 4 {
-            d.radice.removeFromParent(); vivi[i] = nil
+        func ondaA(_ q: Float) -> Float { liscio(ag * 1.6 - 0.6 * min(1, q / onda)) }      // si aprono a partire dal disco scelto
+        func posa(_ i: Int, _ n: Float, _ q: Float, _ idx: Int) {
+            var th = n / R
+            if vd > 0, idx != viOra { th += (idx > viOra ? 1 : -1) * vd }
+            guard abs(th) <= TM else { return }
+            let d = vivo(i)
+            visti.insert(i)
+            d.th = th
+            d.radice.position = SIMD3<Float>(R * sin(th), 0, R * cos(th) - R)
+            d.radice.orientation = simd_quatf(angle: th, axis: SIMD3<Float>(0, 1, 0))
+            d.radice.isEnabled = uscito != i
+            let bordi = 1 - 0.74 * liscio((abs(th) / tt - mx(0.60, 0.66, ag)) / 0.40)       // si spengono verso i bordi
+            let giro: Float = N > 2 ? liscio((Float(N) / 2 - q) / 0.9) : 1
+            let luce = bordi * giro
+            d.illumina(copertina: luce * (0.80 + 0.20 * liscio(abs(th) / 0.5)), costa: luce)
         }
-        if primo <= ultimo {
-            for i in primo...ultimo {
-                let d = vivo(i)
-                let u = Float(i) - c
-                let o = abs(u) > 4 ? 0 : exp(-(u * u) / 0.3)
-                let base = 66 - 3 * exp(-(u * u) / 7)
-                let angF = (base + (90 - base) * o) * .pi / 180
-                let ang = .pi / 2 + (angF - .pi / 2) * a
-                d.ry = (u >= 0 ? -1 : 1) * ang              // le copertine guardano il centro, la costina sta sul bordo esterno
-                let xl = pos[i] + sd, th = xl / R
-                d.radice.position = SIMD3<Float>(R * sin(th), pavimento + d.h / 2, -R * (1 - cos(th)))
-                d.radice.orientation = simd_quatf(angle: d.ry + th * (1 - a), axis: SIMD3<Float>(0, 1, 0))
-                let bordi = 1 - 0.42 * min(1, max(0, (abs(xl) / halfW - 0.55) / 0.5))
-                d.illumina(copertina: (0.62 + 0.38 * pow(max(0, cos(d.ry)), 0.75)) * bordi,
-                           costa: (0.5 + 0.5 * abs(sin(d.ry))) * bordi)
+        let nD = N / 2, nS = N - 1 - nD
+        var n: Float = 0, ap: Float = 0
+        if nD > 0 {
+            for j in 1...nD {                                 // a destra
+                let q = Float(f + j) - c, aj = ondaA(q)
+                if j == 1 { n = mx(passoC * (1 - fr) + offOra, passoA * q, aj) } else { n += mx(passoC, passoA, (aj + ap) / 2) }
+                if n > LIM { break }
+                posa(mod(f + j), n, q, f + j); ap = aj
             }
         }
-        let k = min(max(0, Int((a >= 0.5 ? c : centro).rounded())), n - 1)
+        n = 0; ap = 0
+        for j in 0...max(0, nS) {                             // al centro e a sinistra
+            let q = c - Float(f - j), aj = ondaA(q)
+            if j == 0 { n = mx(-passoC * fr + offOra, -passoA * q, aj) } else { n -= mx(passoC, passoA, (aj + ap) / 2) }
+            if n < -LIM { break }
+            posa(mod(f - j), n, q, f - j); ap = aj
+        }
+        for (i, d) in vivi where !visti.contains(i) {
+            d.radice.removeFromParent(); vivi[i] = nil
+        }
+        let k = alCentro
         if k != stato.foco {
             stato.foco = k
             let ora = CACurrentMediaTime()
             if ora - ultimoTic > 0.03, fase != .fermo {
-                tic.selectionChanged(); tic.prepare()          // V106: niente suono mentre scorrono, solo la vibrazione
+                tic.selectionChanged(); tic.prepare()          // niente suono mentre scorrono, solo la vibrazione
                 ultimoTic = ora
             }
         }
@@ -457,8 +465,8 @@ extension DiscoColl {
 
     private func vivo(_ i: Int) -> DiscoScena {
         if let d = vivi[i] { return d }
-        let m = misure[i]
-        let d = DiscoScena(indice: i, w: m.x, h: m.y, t: m.z)
+        let h = Self.altezza(dischi[i].formato)
+        let d = DiscoScena(indice: i, w: h, h: h, t: spesso)
         vivi[i] = d
         radice.addChild(d.radice)
         let disco = dischi[i]
@@ -471,6 +479,12 @@ extension DiscoColl {
         }
         Task { await self.vestiCosta(disco, colore: url.flatMap { Self.colori[$0] }) }
         return d
+    }
+
+    /// 12" alto 1; 10" e 7" più bassi.
+    static func altezza(_ formato: String) -> Float {
+        let f = formato.lowercased()
+        return f.contains("7\"") ? 0.59 : (f.contains("10\"") ? 0.82 : 1)
     }
 
     private func carica(_ disco: DiscoScaffale, _ url: URL) async {
@@ -556,101 +570,98 @@ extension DiscoColl {
         }
     }
 
-    /// La riga verde dove poggiano i dischi, sull'arco; si spegne verso i bordi.
-    private func disegnaRiga() {
-        for e in riga { e.removeFromParent() }
-        riga = []
-        let th = min(1.3, halfW * 1.2 / R), n = 48
-        let passoT = 2 * th / Float(n)
-        for j in 0..<n {
-            let t = -th + passoT * (Float(j) + 0.5)
-            let f = pow(cos(t / th * .pi / 2), 1.4)
-            let e = ModelEntity(mesh: .generateBox(width: R * passoT * 1.04, height: 0.009, depth: 0.004),
-                                materials: [UnlitMaterial(color: UIColor(red: 0.224 * CGFloat(f), green: CGFloat(f), blue: 0.078 * CGFloat(f), alpha: 1))])
-            e.position = SIMD3<Float>(R * sin(t), pavimento, -R * (1 - cos(t)))
-            e.orientation = simd_quatf(angle: t, axis: SIMD3<Float>(0, 1, 0))
-            radice.addChild(e); riga.append(e)
-        }
-    }
-
     // MARK: dallo schermo alla scena
 
-    /// Dal punto dello schermo al punto della fila (sull'arco).
-    private func aFila(_ x: CGFloat) -> Float {
-        let xw = Float(x - W / 2) / pxU
-        return R * asin(min(max(-1, xw / R), 1))
+    /// Dove cade sullo schermo un punto della ruota che sta all'angolo th, a `dentro` dischi dal bordo.
+    private func xSchermo(_ th: Float, dentro: Float = 0) -> CGFloat {
+        let r = R - dentro
+        return W / 2 + CGFloat(S * D * r * sin(th) / (D + R - r * cos(th)))
+    }
+    private var base: CGFloat { H / 2 + CGFloat(S * occhioY) }
+
+    /// Il riquadro sullo schermo della copertina di un disco (da dove parte la sua pagina).
+    private func riquadro(_ d: DiscoScena) -> CGRect {
+        let xa = xSchermo(d.th), xb = xSchermo(d.th, dentro: d.w)
+        let alto = CGFloat(S * d.h)
+        return CGRect(x: min(xa, xb), y: base - alto, width: max(6, abs(xa - xb)), height: alto)
     }
 
-    private func proietta(_ p: SIMD3<Float>) -> (CGPoint, Float) {
-        let occhio = SIMD3<Float>(0, occhioY, D)
-        let f = simd_normalize(SIMD3<Float>(0, miraY, 0) - occhio)
-        let r = simd_normalize(simd_cross(f, SIMD3<Float>(0, 1, 0)))
-        let u = simd_cross(r, f)
-        let v = p - occhio
-        let z = max(0.01, simd_dot(v, f))
-        let fpx = Float(H) / 2 / tn
-        return (CGPoint(x: W / 2 + CGFloat(simd_dot(v, r) / z * fpx), y: H / 2 - CGFloat(simd_dot(v, u) / z * fpx)), z)
-    }
-
-    /// Il rettangolo sullo schermo che contiene la copertina di un disco (o la sua costina, se è di taglio).
-    private func riquadro(_ d: DiscoScena) -> (CGRect, Float) {
-        var x0 = CGFloat.greatestFiniteMagnitude, x1 = -CGFloat.greatestFiniteMagnitude
-        var y0 = CGFloat.greatestFiniteMagnitude, y1 = -CGFloat.greatestFiniteMagnitude
-        var z: Float = 0
-        for sx in [Float(-1), 1] {
-            for sy in [Float(-1), 1] {
-                for sz in [Float(-1), 1] {
-                    let q = d.radice.convert(position: SIMD3<Float>(sx * d.w / 2, sy * d.h / 2, sz * d.t / 2), to: nil)
-                    let pr = proietta(q), p = pr.0
-                    x0 = min(x0, p.x); x1 = max(x1, p.x); y0 = min(y0, p.y); y1 = max(y1, p.y); z += pr.1 / 8
-                }
+    /// Il disco sotto il dito. Ogni copertina si vede tra la sua costina e quella del disco prima, verso il centro:
+    /// a destra del centro è il primo disco con la costina a destra del dito, a sinistra il contrario.
+    private func pesca(_ p: CGPoint) -> Int? {
+        guard !vivi.isEmpty, p.y > base - CGFloat(S) - 12, p.y < base + 8 else { return nil }
+        let centro = alCentro
+        if a < 0.5 {                                           // costine: la più vicina al dito
+            var meglio: (Int, CGFloat)?
+            for (i, d) in vivi where uscito != i {
+                let dx = abs(xSchermo(d.th) - p.x)
+                if dx < (meglio?.1 ?? 14) { meglio = (i, dx) }
             }
+            return meglio?.0
         }
-        return (CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0), z)
-    }
-
-    /// Il disco sotto il dito: tra quelli che contengono il punto, il più vicino a noi.
-    private func pesca(_ punto: CGPoint) -> (Int, CGRect)? {
-        var meglio: (Int, CGRect, Float)?
-        for (i, d) in vivi {
-            let q = riquadro(d)
-            guard q.0.insetBy(dx: -3, dy: 0).contains(punto) else { continue }
-            if let m = meglio, m.2 <= q.1 { continue }
-            meglio = (i, q.0, q.1)
+        if abs(p.x - W / 2) < max(17, CGFloat(S * spesso) / 2 + 4), uscito != centro { return centro }
+        let destra = p.x > W / 2
+        var meglio: (Int, CGFloat)?
+        for (i, d) in vivi where uscito != i && i != centro && (d.th > 0) == destra {
+            let dx = destra ? xSchermo(d.th) - p.x : p.x - xSchermo(d.th)
+            guard dx >= -3 else { continue }
+            if dx < (meglio?.1 ?? .greatestFiniteMagnitude) { meglio = (i, dx) }
         }
-        return meglio.map { ($0.0, $0.1) }
+        return meglio?.0
     }
 
     // MARK: i gesti
 
-    private func afferra(_ x: CGFloat) {
-        guard !pos.isEmpty else { return }
-        let f = indice(pos, aFila(x) - shRaw)
-        ai = f; ax = posA(pos, f) + shRaw; vx = 0; axV = 0; fase = .dito
-        meta = nil
-    }
-
-    /// Un dito: il disco sotto il dito resta sotto il dito.
-    func ditoMuove(da x0: CGFloat, a x: CGFloat) {
+    /// Un dito sfoglia: la ruota segue il dito.
+    func ditoMuove(da inizio: CGFloat, a x: CGFloat) {
         guard !dischi.isEmpty, !ignoraDito, fase != .pizzico else { return }
-        guard abs(x - x0) > 7 || fase == .dito else { return }
-        if fase != .dito { afferra(x0); ax0 = ax }
-        ax = ax0 + Float(x - x0) / pxU
+        if !ditoGiu {                                          // il dito è appena sceso: se la ruota correva, la ferma al volo
+            ditoGiu = true; mosso = false
+            corre = fase != .fermo && abs(v) > 0.6
+            if corre { fase = .dito; v = 0 }
+        }
+        if !mosso {
+            guard abs(x - inizio) > 6 else { return }
+            mosso = true; x0 = x; c0 = c; cPrima = c; tPrima = CACurrentMediaTime(); fase = .dito
+        }
+        c = c0 - Float(x - x0) / puntiDisco
+        let ora = CACurrentMediaTime()
+        if ora - tPrima > 0.03 { v = (c - cPrima) / Float(ora - tPrima); cPrima = c; tPrima = ora }
     }
 
-    /// Fine del dito: se non si è mosso è un tocco (ritorna l'id del disco scelto e dove sta), altrimenti parte la spinta.
+    /// Fine del dito: se non si è mosso è un tocco (ritorna l'id del disco scelto e dove sta), altrimenti la ruota
+    /// continua con la spinta e si ferma su un disco.
     func ditoSu(punto: CGPoint, spostato: CGFloat, velocita: CGFloat) -> (id: Int, riquadro: CGRect)? {
+        let eraGiu = ditoGiu, eraMosso = mosso, correva = corre
+        ditoGiu = false; mosso = false; corre = false
         if ignoraDito { ignoraDito = false; return nil }
         guard !dischi.isEmpty, fase != .pizzico else { return nil }
-        if fase == .dito {
-            vx = min(max(-14, Float(velocita) / pxU), 14)
-            fase = .spinta
+        if eraMosso {
+            v = min(max(-46, -Float(velocita) / puntiDisco), 46)
+            senzaAvviso = false
+            if aT < 0.5 { fase = .libera; return nil }
+            var k = (c + v * 0.30).rounded()
+            if k == c0.rounded(), abs(v) > 1.3 { k += v > 0 ? 1 : -1 }      // un colpetto basta per passare al disco dopo
+            versoDisco(k)
             return nil
         }
-        guard spostato < 8, let preso = pesca(punto) else { return nil }
-        if apriT < 0.5 { Suoni.tocco(); mostraCopertine(true, su: preso.0); return nil }
+        if eraGiu, correva {
+            v = 0
+            if aT > 0.5 { versoDisco(c.rounded()) } else { fermati() }
+            return nil
+        }
+        guard spostato < 8, let i = pesca(punto), let d = vivi[i] else { return nil }
+        if aT < 0.5 { Suoni.tocco(); mostraCopertine(true, su: i); return nil }
         medio.impactOccurred()
-        return (dischi[preso.0].id, preso.1)
+        return (dischi[i].id, riquadro(d))
+    }
+
+    /// Il disco al centro e dove sta (per aprirlo dal suo nome).
+    func centrale() -> (id: Int, riquadro: CGRect)? {
+        guard !dischi.isEmpty, aT > 0.5, uscito == nil else { return nil }
+        let i = alCentro
+        let q = vivi[i].map { riquadro($0) } ?? CGRect(x: W / 2 - 3, y: base - CGFloat(S), width: 6, height: CGFloat(S))
+        return (dischi[i].id, q.offsetBy(dx: origine.x, dy: origine.y))
     }
 
     /// Due dita: allargando si aprono le copertine, stringendo tornano costine; segue le dita in ogni momento.
@@ -658,25 +669,32 @@ extension DiscoColl {
         guard !dischi.isEmpty else { return }
         if fase != .pizzico {
             ignoraDito = true
-            afferra(x); apri0 = apri; fase = .pizzico
+            var j = alCentro
+            if a < 0.5 {
+                if let h = pesca(CGPoint(x: x, y: base - 20)) { j = h }
+                off = xCosta(j)
+            }
+            c = Float(j); v = 0; meta = c
+            a0 = a; fase = .pizzico
         }
-        let a = apri0 + Float(scala - 1) * 1.3
-        apri = a < 0 ? -elastico(-a) * 0.2 : (a > 1 ? 1 + elastico(a - 1) * 0.2 : a)
+        let n = a0 + Float(scala - 1) * 1.15
+        a = n < 0 ? -0.06 * (1 - exp(n * 3)) : min(1, n)
     }
 
     func finePizzico() {
         guard fase == .pizzico else { return }
-        let si = apri > (apri0 > 0.5 ? 0.78 : 0.22)
-        apriV = 0; fase = .fermo
-        apriT = si ? 1 : 0
+        let si = a > (a0 > 0.5 ? 0.8 : 0.2)
+        aT = si ? 1 : 0; aS = a; aV = 0; sV = 0
+        fase = .fermo
         if stato.copertine != si { stato.copertine = si; morbido.impactOccurred(); Suoni.tocco() }
-        assesta(0)
+        if si { fermato?(alCentro) }
+        sporco = true
     }
 }
 
 // MARK: - La vista
 
-/// V105 · La tela dello scaffale con i suoi gesti e il tasto costine ↔ copertine: la usano la Collection e il Digging.
+/// La tela dello sfoglio con i suoi gesti e il tasto costine ↔ copertine: la usano la Collection e il Digging.
 struct TelaScaffale: View {
     let scena: ScaffaleScena
     var margineTasto: CGFloat = 0
@@ -686,10 +704,26 @@ struct TelaScaffale: View {
     var body: some View {
         GeometryReader { g in
             let area = g.frame(in: .global)
+            let m = ScaffaleScena.misure(g.size)
+            let _ = (scena.origine = area.origin)
             RealityView { content in
                 content.camera = .virtual
                 content.add(scena.radice)
             }
+            .overlay(alignment: .top) {
+                // il pavimento: la riga verde dove poggiano i dischi e, sotto, il riflesso che sfuma nel nero
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, Theme.accent, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(height: 1.5)
+                        .shadow(color: Theme.accent.opacity(0.8), radius: 5)
+                    LinearGradient(colors: [Color.black.opacity(0.25), Color.black.opacity(0.92), .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: min(m.lato * 0.42, max(0, g.size.height - m.base)))
+                    Color.black
+                }
+                .padding(.top, m.base)
+                .allowsHitTesting(false)
+            }
+            .clipped()
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -712,7 +746,7 @@ struct TelaScaffale: View {
                     Suoni.tocco()
                     scena.mostraCopertine(!scena.stato.copertine)
                 } label: {
-                    Image(systemName: scena.stato.copertine ? "books.vertical" : "rectangle.stack")
+                    Image(systemName: scena.stato.copertine ? "books.vertical" : "book")
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(width: 44, height: 44)
@@ -726,8 +760,8 @@ struct TelaScaffale: View {
     }
 }
 
-/// Lo scaffale dentro la Collection. In verticale ha sotto la riga col nome del disco al centro; in orizzontale
-/// prende tutto lo schermo, con il solo tasto costine ↔ copertine in alto a destra.
+/// Lo sfoglio dentro la Collection, con sotto il nome del disco al centro (un tocco sul nome lo fa uscire).
+/// In orizzontale prende tutto lo schermo.
 struct ScaffaleColl: View {
     let dischi: [DiscoColl]
     let valore: (DiscoColl) -> Double?
@@ -741,11 +775,11 @@ struct ScaffaleColl: View {
             TelaScaffale(scena: scena, margineTasto: largo ? 12 : 0) { id, da in
                 if let d = dischi.first(where: { $0.id == id }) { scegli(d, da) }
             }
-            if !largo { lente }
+            lente
         }
-        .onAppear { scena.metti(dischi.map(\.perScaffale)); scena.avvia() }
+        .onAppear { scena.metti(dischi.map(\.perScaffale), copertine: true); scena.avvia() }
         .onDisappear { scena.ferma() }
-        .onChange(of: dischi.map(\.id)) { _, _ in scena.metti(dischi.map(\.perScaffale)) }
+        .onChange(of: dischi.map(\.id)) { _, _ in scena.metti(dischi.map(\.perScaffale), copertine: true) }
     }
 
     /// Il nome, «n/tot · anno · formato» e il valore del disco al centro.
@@ -761,7 +795,12 @@ struct ScaffaleColl: View {
             }
         }
         .frame(minHeight: 38)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 6)
+        .contentShape(Rectangle())
+        .onTapGesture {                                          // il disco al centro si vede di costina: si apre dal nome
+            if let s = scena.centrale(), let d = dischi.first(where: { $0.id == s.id }) { scegli(d, s.riquadro) }
+        }
     }
 }
 
@@ -815,9 +854,8 @@ struct PaginaDiscoLarga: View {
     private func sinistra(_ cz: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             ZStack(alignment: .leading) {
-                VinileScaffale(etichetta: disco.copertina ?? disco.miniatura)
+                VinileScaffale(etichetta: disco.etichetta, titolo: disco.titolo, giro: .degrees(fuori ? 0 : -150))
                     .frame(width: cz * 0.96, height: cz * 0.96)
-                    .rotationEffect(.degrees(fuori ? 150 : 0))
                     .offset(x: cz * 0.02 + (fuori ? cz * 0.42 : 0))
                 AsyncImage(url: disco.copertina ?? disco.miniatura) { im in im.resizable().scaledToFill() } placeholder: { Theme.panel }
                     .frame(width: cz, height: cz)
@@ -922,30 +960,6 @@ struct PaginaDiscoLarga: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(320))
             chiudi()
-        }
-    }
-}
-
-/// Il vinile che esce dalla busta: nero, con i solchi e al centro l'etichetta presa dalla copertina.
-struct VinileScaffale: View {
-    let etichetta: URL?
-
-    var body: some View {
-        GeometryReader { g in
-            let d = min(g.size.width, g.size.height)
-            ZStack {
-                Circle().fill(Color(white: 0.05))
-                ForEach(0..<7, id: \.self) { i in
-                    Circle().stroke(Color.white.opacity(i % 2 == 0 ? 0.07 : 0.03), lineWidth: 1)
-                        .padding(d * (0.04 + 0.045 * CGFloat(i)))
-                }
-                Circle().fill(AngularGradient(colors: [.clear, Color.white.opacity(0.1), .clear, .clear, Color.white.opacity(0.08), .clear, .clear],
-                                              center: .center))
-                AsyncImage(url: etichetta) { im in im.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
-                    .frame(width: d * 0.34, height: d * 0.34)
-                    .clipShape(Circle())
-                Circle().fill(Color.black).frame(width: d * 0.03, height: d * 0.03)
-            }
         }
     }
 }

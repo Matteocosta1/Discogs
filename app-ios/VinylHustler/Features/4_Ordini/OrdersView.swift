@@ -39,7 +39,7 @@ struct OrdersView: View {
     @State private var note: [String: String] = [:]
     /// Ordini con una richiesta a Discogs in corso.
     @State private var lavoro: Set<String> = []
-    /// Spediti adesso: restano un attimo tra gli aperti, il tempo del furgoncino.
+    /// Spediti adesso: restano un attimo tra gli aperti, il tempo di vedere il passo che si riempie.
     @State private var inUscita: Set<String> = []
     /// I messaggi sono già stati letti una volta (dopo, un messaggio nuovo dell'acquirente suona).
     @State private var chatPronte = false
@@ -240,7 +240,7 @@ struct OrdersView: View {
     /// Si può portare l'ordine in quello stato adesso? (Discogs lo dice in next_status; se non lo dice, si prova.)
     private func puo(_ o: Order, _ stato: String) -> Bool { o.nextStatus?.contains(stato) ?? true }
 
-    /// Discogs ha accettato «Shipped»: il furgoncino arriva in fondo, poi la scheda esce.
+    /// Discogs ha accettato «Shipped»: il terzo passo si riempie, poi la scheda esce.
     private func spedito(_ o: Order) {
         Suoni.fatto()
         inUscita.insert(o.id)
@@ -465,7 +465,7 @@ struct MiniRadar: View {
 }
 
 /// Un ordine da evadere (come nel mock-up V60): stato del pagamento, totale / Discogs / netto,
-/// «Preleva da …», la pista Preso → Imballato → Spedito con il furgoncino, la riga di Discogs
+/// «Preleva da …», i tre passi Preso → Imballato → Spedito, la riga di Discogs
 /// e i tasti Messaggi (con il pallino rosso), Sollecita e Annulla (solo se non ha pagato).
 struct OpenOrderCard: View {
     let order: Order
@@ -496,49 +496,63 @@ struct OpenOrderCard: View {
         }
         return nil
     }
+    /// «Artista - Titolo» di Discogs, separati (titolo sopra, artista sotto).
+    private var nomi: (titolo: String, artista: String) {
+        let d = order.items.first?.release.description ?? "Ordine \(order.id)"
+        guard let r = d.range(of: " - ") else { return (d, "") }
+        return (String(d[r.upperBound...]), String(d[..<r.lowerBound]))
+    }
+    private var coloreStato: Color {
+        stato == .daPagare ? Color(hex: 0xFFD60A) : (stato == .pagato ? Theme.money : Theme.glow)
+    }
     private var rigaGialla: Bool { stato == .daPagare && (nota == nil || nota?.hasPrefix("PRIMA") == true) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Button(action: onOpen) {
-                HStack(spacing: 12) {
-                    AsyncImage(url: order.items.first?.release.thumbnail.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
-                        .copertina(52)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(stato.etichetta).font(Theme.mono(9, .bold)).tracking(1.2)
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .foregroundStyle(stato.testo).background(stato.fondo, in: Capsule())
-                        Text("\(OrderStyle.date(order.created)) · \(order.buyer.username)")
-                            .font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
-                        Text(order.items.first?.release.description ?? "Ordine \(order.id)")
-                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                        if order.items.count > 1 {
-                            Text("+ altri \(order.items.count - 1) dischi").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                VStack(alignment: .leading, spacing: 12) {
+                    // in alto: lo stato e chi ha comprato
+                    HStack(spacing: 10) {
+                        HStack(spacing: 7) {
+                            Circle().fill(coloreStato).frame(width: 7, height: 7)
+                            Text(stato.etichetta).font(Theme.mono(10, .bold)).tracking(1.4).foregroundStyle(coloreStato)
                         }
+                        Spacer(minLength: 6)
+                        Text("\(order.buyer.username) · \(OrderStyle.date(order.created))")
+                            .font(.system(size: 12.5)).foregroundStyle(Theme.muted).lineLimit(1)
                     }
-                    Spacer(minLength: 4)
-                    if let t = order.total {
-                        Text(soldiIT(t.value, t.currency ?? currency))
-                            .font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.money)
+                    // il disco: copertina, titolo e artista su due righe, il prezzo
+                    HStack(alignment: .top, spacing: 14) {
+                        AsyncImage(url: order.items.first?.release.thumbnail.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                            .copertina(72)
+                            .shadow(color: .black.opacity(0.45), radius: 8, y: 6)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(nomi.titolo).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.text)
+                                .lineLimit(2).multilineTextAlignment(.leading)
+                            if !nomi.artista.isEmpty {
+                                Text(nomi.artista).font(.system(size: 14)).foregroundStyle(Color(white: 0.72)).lineLimit(1)
+                            }
+                            if order.items.count > 1 {
+                                Text("+ altri \(order.items.count - 1) dischi").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                            }
+                            if let box {
+                                Text("Preleva da \(box)").font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        if let t = order.total {
+                            Text(soldiIT(t.value, t.currency ?? currency))
+                                .font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.text).monospacedDigit()
+                        }
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
-            if let box {
-                Label("Preleva da \(box)", systemImage: "shippingbox.fill")
-                    .font(.system(size: 15, weight: .heavy))
-                    .foregroundStyle(Color.black)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-
-            cifre
-
             PistaSpedizione(step: step, bloccato: stato == .daPagare, tocca: onStep)
 
+            cifre
             if riga != nil || lavoro {
                 HStack(spacing: 6) {
                     if lavoro { ProgressView().controlSize(.mini).tint(Theme.glow) }
@@ -559,26 +573,28 @@ struct OpenOrderCard: View {
         )
     }
 
-    /// TOTALE / DISCOGS / NETTO.
+    /// I conti scritti: Totale − Discogs = Netto.
     private var cifre: some View {
         let tot = OrderCifre.totale(order), fee = OrderCifre.commissione(order)
         let valuta = order.total?.currency ?? currency
-        return HStack(spacing: 6) {
-            cifra("TOTALE", Text(soldiIT(tot, valuta)), Theme.text)
-            cifra("DISCOGS", Text("−" + soldiIT(fee, valuta)), Color(hex: 0xFF9F0A))
-            cifra("NETTO", Text(soldiIT(tot - fee, valuta)), Theme.money)
+        return HStack(spacing: 4) {
+            cifra("Totale", soldiIT(tot, valuta), Theme.text)
+            Text("−").font(.system(size: 15)).foregroundStyle(Theme.muted)
+            cifra("Discogs", soldiIT(fee, valuta), Color(hex: 0xFF9F0A))
+            Text("=").font(.system(size: 15)).foregroundStyle(Theme.muted)
+            cifra("Netto", soldiIT(tot - fee, valuta), Theme.money)
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.top, 13)
+        .overlay(alignment: .top) { Color.white.opacity(0.11).frame(height: 0.5) }
     }
 
-    private func cifra(_ titolo: String, _ valore: Text, _ colore: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(titolo).font(Theme.mono(8.5, .bold)).tracking(1.2).foregroundStyle(Theme.muted)
-            valore.font(.system(size: 14, weight: .bold)).foregroundStyle(colore)
+    private func cifra(_ titolo: String, _ valore: String, _ colore: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(titolo).font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+            Text(valore).font(.system(size: 15, weight: .bold)).foregroundStyle(colore)
                 .lineLimit(1).minimumScaleFactor(0.7).monospacedDigit()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var azioni: some View {
@@ -630,8 +646,8 @@ struct OpenOrderCard: View {
     }
 }
 
-/// La pista Preso → Imballato → Spedito (proposta 9): una linea che si riempie e il furgoncino che parte.
-/// Spedito ha il lucchetto finché l'acquirente non ha pagato.
+/// V107 · I tre passi Preso → Imballato → Spedito, come nel mock-up: tondi su una riga che si riempie.
+/// Spunta = fatto, anello acceso col punto = il prossimo, lucchetto su Spedito finché l'acquirente non ha pagato.
 struct PistaSpedizione: View {
     let step: Int
     let bloccato: Bool
@@ -640,51 +656,48 @@ struct PistaSpedizione: View {
     private let nomi = ["Preso", "Imballato", "Spedito"]
 
     var body: some View {
-        GeometryReader { g in
-            let w = g.size.width
-            let pista = max(0, w - 72)
-            let fr: CGFloat = step <= 1 ? 0 : CGFloat(min(step, 3) - 1) / 2
-            ZStack(alignment: .topLeading) {
-                Capsule().fill(Theme.glow.opacity(0.15))
-                    .frame(width: pista, height: 3).offset(x: 36, y: 13)
-                Capsule().fill(Theme.glow).shadow(color: Theme.glow, radius: 3)
-                    .frame(width: pista * fr, height: 3).offset(x: 36, y: 13)
-                ForEach(0..<3, id: \.self) { k in
-                    nodo(k).offset(x: CGFloat(k) * pista / 2, y: 0)
-                }
-                Image(systemName: "box.truck.fill")
-                    .font(.system(size: 17))
-                    .foregroundStyle(Theme.glow)
-                    .shadow(color: Theme.glow, radius: 4)
-                    .offset(x: 36 + fr * pista - 13, y: -16)
-                    .opacity(step >= 2 ? 1 : 0)
-            }
-            .animation(.timingCurve(0.4, 0, 0.2, 1, duration: 1.1), value: step)
+        let fr: CGFloat = step <= 1 ? 0 : CGFloat(min(step, 3) - 1) / 2
+        return HStack(spacing: 0) {
+            ForEach(0..<3, id: \.self) { k in nodo(k).frame(maxWidth: .infinity) }
         }
-        .frame(height: 52)
-        .padding(.top, 14)
+        .background(alignment: .top) {
+            GeometryReader { g in
+                let lunga = g.size.width * 2 / 3
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Color.white.opacity(0.13)).frame(width: lunga, height: 2)
+                    Rectangle().fill(Theme.glow).frame(width: lunga * fr, height: 2)
+                }
+                .offset(x: g.size.width / 6, y: 16)
+            }
+        }
+        .animation(.timingCurve(0.3, 0.7, 0.2, 1, duration: 0.55), value: step)
     }
 
     private func nodo(_ k: Int) -> some View {
         let fatto = step > k
-        let blocco = bloccato && k == 2
+        let blocco = bloccato && k == 2 && !fatto
+        let ora = !fatto && !blocco && step == k
+        let giallo = Color(hex: 0xFFD60A)
         return Button { tocca(k + 1) } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 7) {
                 ZStack {
-                    Circle().fill(fatto ? Theme.glow : Color(red: 0.043, green: 0.059, blue: 0.047))
-                    Circle().stroke(fatto ? Theme.glow : Theme.glow.opacity(0.35), lineWidth: 2)
+                    Circle().fill(fatto ? Theme.glow : Theme.panel)
+                    Circle().stroke(fatto || ora ? Theme.glow : (blocco ? giallo.opacity(0.5) : Color(white: 0.3)), lineWidth: 2)
                     if fatto {
-                        Image(systemName: "checkmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(Color.black)
+                        Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(Color(red: 0.02, green: 0.1, blue: 0.01))
+                            .transition(.scale(scale: 0.3).combined(with: .opacity))
                     } else if blocco {
-                        Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(Theme.muted)
+                        Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(giallo)
+                    } else if ora {
+                        Circle().fill(Theme.glow).frame(width: 8, height: 8)
                     }
                 }
-                .frame(width: 28, height: 28)
-                .shadow(color: fatto ? Theme.glow.opacity(0.6) : .clear, radius: 5)
-                Text(nomi[k]).font(.system(size: 11, weight: .semibold)).foregroundStyle(fatto ? Theme.glow : Theme.muted)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(Theme.panel).padding(-5))      // stacca il tondo dalla riga
+                Text(nomi[k]).font(.system(size: 12.5, weight: ora ? .semibold : .medium))
+                    .foregroundStyle(fatto ? Color.white : (ora ? Theme.glow : Theme.muted))
             }
-            .opacity(blocco ? 0.45 : 1)
-            .frame(width: 72, height: 50)
+            .frame(maxWidth: .infinity, minHeight: 54)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
