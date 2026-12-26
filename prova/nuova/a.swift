@@ -573,7 +573,7 @@ struct PostoDisco {
             d.th = th
             let bordi = 1 - 0.74 * liscio((abs(th) / tt - mx(0.60, 0.66, ag)) / 0.40)       // si spengono verso i bordi
             let giro: Float = N > 2 ? liscio((Float(N) / 2 - q) / 0.9) : 1
-            let luce = bordi * giro
+            let luce = bordi * giro * 0.88                      // la luce che si vedeva con RealityKit, misurata a confronto
             d.posa(occhio, copertina: luce * (0.80 + 0.20 * liscio(abs(th) / 0.5)), costa: luce, fuori: uscito == i, vicino: 1 - vr)
         }
         let nD = N / 2, nS = N - 1 - nD

@@ -177,6 +177,7 @@ struct DiscoFuori: View {
             withAnimation(.spring(response: 0.6, dampingFraction: 0.9).delay(0.26)) { fuori = true }
             withAnimation(.easeOut(duration: 0.26).delay(0.42)) { dati = true }
         }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("chiudi"))) { _ in esci() }
     }
 
     private func velo(_ tirato: CGFloat) -> some View {

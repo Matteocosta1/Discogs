@@ -296,6 +296,7 @@ struct DiscoFuori: View {
             withAnimation(.easeOut(duration: 0.26).delay(0.42)) { dati = true }
         }
         .onDisappear { volo.spegni() }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("chiudi"))) { _ in esci() }
     }
 
     /// Il posto del disco adesso.

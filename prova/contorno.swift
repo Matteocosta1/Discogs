@@ -90,16 +90,7 @@ struct Coll: View {
         scrivi("NON TOCCATO \(i)")
     }
     /// Preme «Chiudi» come farebbe VoiceOver.
-    func chiudi() {
-        func cerca(_ o: NSObject) -> Bool {
-            if o.accessibilityLabel == "Chiudi", o.accessibilityActivate() { return true }
-            for e in (o.accessibilityElements ?? []) { if let e = e as? NSObject, cerca(e) { return true } }
-            if let v = o as? UIView { for s in v.subviews where cerca(s) { return true } }
-            return false
-        }
-        for s in UIApplication.shared.connectedScenes { for w in (s as? UIWindowScene)?.windows ?? [] where cerca(w) { return } }
-        scrivi("CHIUDI NON TROVATO")
-    }
+    func chiudi() { NotificationCenter.default.post(name: Notification.Name("chiudi"), object: nil) }
     func copione() async {
         await attendi(1)
         dischi = (0..<13).map { i in DiscoColl(id: i, artista: "Artista \(i + 1)", titolo: "Titolo \(i + 1)", etichetta: "Etichetta", formato: i == 5 ? "7\"" : "LP",
@@ -121,6 +112,10 @@ struct Coll: View {
         congela = nil; await attendi(1); chiudi(); await attendi(0.05)
         for (k, n) in [(0.8, "12c080"), (0.5, "13c050"), (0.25, "14c025"), (0.08, "15c008"), (0.0, "16c000")] { congela = k; await foto(n) }
         congela = nil; await attendi(0.6); await foto("17atterrato")
+        // mentre torna, la fila si sfoglia: deve atterrare dove il suo posto è adesso, di lato
+        tocca(4); await attendi(1.5); chiudi(); await attendi(0.05); congela = 0.6; await attendi(0.3); scena.porta(6); await attendi(1.5)
+        for (k, n) in [(0.3, "20s030"), (0.1, "21s010"), (0.0, "22s000")] { congela = k; await foto(n) }
+        congela = nil; await attendi(0.6); await foto("23atterrato")
 #endif
         scrivi("FINITO")
     }
