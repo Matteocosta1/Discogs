@@ -773,7 +773,7 @@ struct GestisciPagina: View {
                 TondoPagina(foto: store.foto, sigla: PaginaStore.sigla(ChatStore.shared.mioNome.isEmpty ? nome : ChatStore.shared.mioNome), lato: 56)
                     .opacity(store.caricoFoto ? 0.4 : 1)
                     .overlay { if store.caricoFoto { ProgressView().tint(Theme.accent) } }
-                PhotosPicker(selection: $scelta, matching: .images) { Text(store.foto == nil ? "Scegli foto" : "Cambia foto") }
+                PhotosPicker(store.foto == nil ? "Scegli foto" : "Cambia foto", selection: $scelta, matching: .images)
                     .buttonStyle(PillolaPagina())
                 if store.foto != nil {
                     Button("Togli") { Suoni.tocco(); Task { await store.togliFoto() } }
