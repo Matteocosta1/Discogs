@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -7,6 +8,8 @@ import UIKit
 //   Muro: fino a 15 dischi scelti (il primo grande), poi «Ultimi arrivi».
 //   Dischi: tutta la Collection. Liste: le cartelle della Collection. Wantlist: i dischi che cerchi.
 // Toccando una copertina il disco esce come nel Digging (Ascolta, Carrello, Condividi, Scheda).
+// V109: come nella pagina di Plastic ci sono la foto, il testo e i collegamenti propri, le schede nell'ordine Muro, Liste,
+// Dischi, Wantlist e, nella Page di un altro, «Segnala».
 // «Gestisci» sceglie cosa si vede. La Page di un altro si apre dal suo nome in Chat: lì al posto di Gestisci c'è «Chat».
 
 /// La sezione Page (la mia).
@@ -50,6 +53,8 @@ struct PaginaVista: View {
     @State private var avviso: String?
     @State private var altrui: DatiPagina?
     @State private var lettura = Lettura.leggo
+    @State private var chiedoSegnala = false
+    @State private var segnalata = false
     private let coll = CollezioneStore.shared
     private let store = PaginaStore.shared
     private let prezzi = PrezziCerca.shared
@@ -117,7 +122,7 @@ struct PaginaVista: View {
             if let altro { await leggi(altro) }
         }
         .onChange(of: store.errore) { _, e in
-            if let e { mostra(e); store.errore = nil }
+            if let e, !gestisci { mostra(e); store.errore = nil }   // con Gestisci aperto si legge lì
         }
     }
 
@@ -127,7 +132,10 @@ struct PaginaVista: View {
         if let d = dati {
             PaginaCorpo(dati: d, scheda: $scheda, lista: $lista, nascosto: uscito?.disco.id,
                         apri: { disco, da in esce(disco, da) },
-                        gestisci: { Suoni.tocco(); gestisci = true },
+                        gestisci: {
+                            Suoni.tocco()
+                            Task { if await store.pronta() { gestisci = true } }
+                        },
                         copia: copiaLink,
                         chat: { Suoni.tocco(); altro?.chiudi() })
         } else {
@@ -169,8 +177,27 @@ struct PaginaVista: View {
                 .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent)
                 .frame(minHeight: 44)
             Spacer()
+            if altrui != nil {
+                Button("Segnala") { Suoni.tocco(); chiedoSegnala = true }
+                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+                    .frame(minHeight: 44)
+            }
         }
         .padding(.horizontal, 14)
+        .conferma("Segnalare questa Page?", messaggio: "La controlliamo noi. La persona non viene avvisata.",
+                  isPresented: $chiedoSegnala,
+                  tasti: [TastoConferma(titolo: "Segnala", rosso: true, azione: { segnala() })])
+        .alert("Segnalazione inviata", isPresented: $segnalata) {} message: {
+            Text("La controlliamo entro 24 ore; se serve l\u{2019}utente viene bloccato per tutti.")
+        }
+    }
+
+    private func segnala() {
+        guard let altro else { return }
+        Task {
+            if await ChatStore.shared.segnala(altro.id, motivo: "Page segnalata dall'app") { segnalata = true }
+            else { mostra("Segnalazione non inviata: riprova.") }
+        }
     }
 
     /// La pagina a schermo: la mia (dalla Collection e dalle scelte di Gestisci) o quella letta di un altro.
@@ -180,8 +207,8 @@ struct PaginaVista: View {
         let dischi = coll.dischi
         let u = seller.username
         let chat = ChatStore.shared.mioNome
-        return DatiPagina(nome: u, sigla: PaginaStore.sigla(chat.isEmpty ? u : chat), bio: store.bio,
-                          link: store.link(u, sito: store.sito), mia: true, pubblico: store.pubblico,
+        return DatiPagina(nome: u, sigla: PaginaStore.sigla(chat.isEmpty ? u : chat), foto: store.foto, bio: store.bio,
+                          link: store.link(u, sito: store.sito, social: store.social, altri: store.linkMiei), mia: true, pubblico: store.pubblico,
                           dischi: dischi, muro: store.muroDi(dischi), tutti: store.tutti,
                           liste: store.listeVisibili(dischi), want: store.wantlistVisibile ? store.want : nil)
     }
@@ -209,8 +236,9 @@ struct PaginaVista: View {
         let perID = Dictionary(dischi.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
         let muro = riga.muro.map { $0.compactMap { perID[$0] } } ?? Array(dischi.prefix(9))
         let liste = riga.liste.map { l in ListaPagina(nome: l.n, dischi: l.i.compactMap { perID[$0] }) }.filter { !$0.dischi.isEmpty }
-        altrui = DatiPagina(nome: u, sigla: PaginaStore.sigla(riga.nome ?? u), bio: PaginaStore.pulita(p?.profile ?? ""),
-                            link: store.link(u, sito: PaginaStore.indirizzo(p?.homePage)), mia: false, pubblico: true,
+        altrui = DatiPagina(nome: u, sigla: PaginaStore.sigla(riga.nome ?? u), foto: riga.foto,
+                            bio: riga.bio ?? PaginaStore.pulita(p?.profile ?? ""),
+                            link: store.link(u, sito: PaginaStore.indirizzo(p?.homePage), social: riga.social, altri: riga.link), mia: false, pubblico: true,
                             dischi: dischi, muro: muro, tutti: riga.tutti, liste: liste, want: want, avviso: nota)
         lettura = .pronta
     }
@@ -300,8 +328,8 @@ struct PaginaCorpo: View {
 
     private var schede: [Scheda] {
         var s = [Scheda(id: "muro", nome: "Muro", quanti: dati.muro.count)]
-        if dati.tutti { s.append(Scheda(id: "dischi", nome: "Dischi", quanti: dati.dischi.count)) }
         if !dati.liste.isEmpty { s.append(Scheda(id: "liste", nome: "Liste", quanti: dati.liste.count)) }
+        if dati.tutti { s.append(Scheda(id: "dischi", nome: "Dischi", quanti: dati.dischi.count)) }
         if let w = dati.want { s.append(Scheda(id: "want", nome: "Wantlist", quanti: w.count)) }
         return s
     }
@@ -368,13 +396,7 @@ struct PaginaCorpo: View {
     private var testa: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 16) {
-                Text(dati.sigla)
-                    .font(Theme.mono(27, .bold)).foregroundStyle(Theme.glow)
-                    .frame(width: 86, height: 86)
-                    .background(Color(hex: 0x0B0F0C), in: Circle())
-                    .overlay(Circle().stroke(Color.black, lineWidth: 2).padding(-1))
-                    .overlay(Circle().stroke(Theme.glow, lineWidth: 1.5).padding(-2.75))
-                    .padding(3.5)
+                TondoPagina(foto: dati.foto, sigla: dati.sigla, lato: 86)
                     .shadow(color: .black.opacity(0.5), radius: 13, y: 10)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
@@ -394,7 +416,7 @@ struct PaginaCorpo: View {
                             .lineLimit(4)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    HStack(spacing: 14) {
+                    FlowLayout(spazio: 14) {
                         ForEach(dati.link) { l in
                             Button(l.nome) { openURL(l.url) }
                                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
@@ -691,6 +713,7 @@ struct GestisciPagina: View {
     let nome: String
     @Environment(\.dismiss) private var dismiss
     @State private var pieno = false
+    @State private var scelta: PhotosPickerItem?
     private let store = PaginaStore.shared
     private let coll = CollezioneStore.shared
 
@@ -710,6 +733,9 @@ struct GestisciPagina: View {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         riga("Pubblico", store.pubblico ? "vinylhustler.app/@\(nome)" : "Lo vedi solo tu",
                              Binding(get: { store.pubblico }, set: { store.metti(pubblico: $0) }))
+                        Text("PROFILO").font(Theme.mono(10, .bold)).tracking(2).foregroundStyle(Theme.glow)
+                            .padding(.top, 2)
+                        profilo
                         Text(pieno ? "MURO · AL MASSIMO 15" : "MURO · \(muro.count) DI 15")
                             .font(Theme.mono(10, .bold)).tracking(2).foregroundStyle(pieno ? Theme.warn : Theme.glow)
                             .padding(.top, 2)
@@ -729,12 +755,79 @@ struct GestisciPagina: View {
                     }
                     .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 24)
                 }
+                .scrollDismissesKeyboard(.interactively)
             }
         }
         .background(Theme.bg.ignoresSafeArea())
+        .onDisappear { store.errore = nil }
     }
 
     private var muro: [DiscoColl] { store.muroDi(coll.dischi) }
+
+    // MARK: Profilo (V109)
+
+    /// La foto, il testo, i quattro social e fino a cinque collegamenti. Si salva da solo mentre si scrive.
+    private var profilo: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                TondoPagina(foto: store.foto, sigla: PaginaStore.sigla(ChatStore.shared.mioNome.isEmpty ? nome : ChatStore.shared.mioNome), lato: 56)
+                    .opacity(store.caricoFoto ? 0.4 : 1)
+                    .overlay { if store.caricoFoto { ProgressView().tint(Theme.accent) } }
+                PhotosPicker(selection: $scelta, matching: .images) { Text(store.foto == nil ? "Scegli foto" : "Cambia foto") }
+                    .buttonStyle(PillolaPagina())
+                if store.foto != nil {
+                    Button("Togli") { Suoni.tocco(); Task { await store.togliFoto() } }
+                        .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.muted)
+                        .buttonStyle(.plain)
+                        .frame(minHeight: 44)
+                }
+                Spacer(minLength: 0)
+            }
+            .disabled(store.caricoFoto)
+            .padding(.vertical, 8)
+            .onChange(of: scelta) { _, nuova in
+                guard let nuova else { return }
+                scelta = nil
+                Task {
+                    if let dati = try? await nuova.loadTransferable(type: Data.self), let img = UIImage(data: dati) {
+                        await store.metti(foto: img)
+                    } else {
+                        store.errore = "Questa foto non si apre."
+                    }
+                }
+            }
+            if let e = store.errore {
+                Text(e).font(.system(size: 12.5)).foregroundStyle(Theme.warn)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 8)
+            }
+            campo("Testo", store.bioDiscogs.isEmpty ? "Due righe su di te" : store.bioDiscogs, righe: 4,
+                  Binding(get: { store.bioMia ?? "" }, set: { store.metti(bio: $0) }))
+            ForEach(SocialPagina.allCases) { s in
+                campo(s.nome, "nome", indirizzo: true,
+                      Binding(get: { store.social[s.rawValue] ?? "" }, set: { store.metti(s, $0) }))
+            }
+            ForEach(0..<min(5, store.linkMiei.count + 1), id: \.self) { k in
+                campo("Link", "sito.it", indirizzo: true,
+                      Binding(get: { store.linkMiei.indices.contains(k) ? store.linkMiei[k] : "" }, set: { store.metti(link: k, $0) }))
+            }
+        }
+    }
+
+    private func campo(_ titolo: String, _ esempio: String, righe: Int = 1, indirizzo: Bool = false, _ testo: Binding<String>) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(titolo).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
+                .frame(width: 84, alignment: .leading)
+            TextField(titolo, text: testo, prompt: Text(esempio).foregroundStyle(Theme.muted.opacity(0.7)), axis: righe > 1 ? .vertical : .horizontal)
+                .font(.system(size: 15)).foregroundStyle(Theme.text)
+                .lineLimit(1...righe)
+                .keyboardType(indirizzo ? .URL : .default)
+                .textInputAutocapitalization(indirizzo ? .never : .sentences)
+                .autocorrectionDisabled(indirizzo)
+                .submitLabel(.done)
+        }
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+    }
 
     private func riga(_ titolo: String, _ sotto: String, _ acceso: Binding<Bool>) -> some View {
         HStack(spacing: 12) {

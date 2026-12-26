@@ -271,12 +271,12 @@ final class ChatStore {
         bloccati.remove(chi)
     }
 
-    func segnala(_ chi: UUID, messaggio: Int? = nil) async -> Bool {
+    func segnala(_ chi: UUID, messaggio: Int? = nil, motivo: String? = nil) async -> Bool {
         guard let client else { return false }
         struct S: Encodable { let segnalato: UUID; let messaggio: Int?; let motivo: String }
         do {
             _ = try await client.from("chat_segnalazioni")
-                .insert(S(segnalato: chi, messaggio: messaggio, motivo: messaggio == nil ? "Segnalato dall'app" : "Foto segnalata dall'app")).execute()
+                .insert(S(segnalato: chi, messaggio: messaggio, motivo: motivo ?? (messaggio == nil ? "Segnalato dall'app" : "Foto segnalata dall'app"))).execute()
             return true
         } catch { return false }
     }

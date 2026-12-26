@@ -434,23 +434,24 @@ enum InfoTopic: String, Identifiable {
             return [
                 ("Cos'è", [
                     "La tua pagina personale: i dischi che vuoi mostrare, presi dalla tua collezione su Discogs.",
-                    "In alto il tuo nome Discogs, quello che hai scritto di te su Discogs e i tuoi collegamenti.",
+                    "In alto la tua foto, il tuo nome Discogs, due righe su di te e i tuoi collegamenti.",
                 ]),
                 ("Le schede", [
                     "• Muro: fino a 15 dischi scelti da te, il primo più grande. Sotto, gli ultimi arrivi.",
-                    "• Dischi: tutta la tua Collection.",
                     "• Liste: le cartelle della tua collezione su Discogs.",
+                    "• Dischi: tutta la tua Collection.",
                     "• Wantlist: i dischi che cerchi.",
                     "Tocca una copertina: il disco esce con Ascolta, Carrello, Condividi e Scheda.",
                 ]),
                 ("Gestisci", [
                     "• Pubblico: acceso, gli altri utenti di Vinyl Hustler vedono la tua Page. Spento, la vedi solo tu.",
+                    "• Profilo: la foto, il testo, Instagram, YouTube, TikTok, X e fino a 5 link. Se non scrivi il testo si vede quello del tuo profilo Discogs.",
                     "• Muro: tocca i dischi per metterli o toglierli. Il numero è il loro posto.",
                     "• Cosa si vede: accendi o spegni Dischi, ogni lista e la Wantlist.",
                 ]),
                 ("Le pagine degli altri", [
                     "In Chat tocca il nome della persona in alto: si apre la sua Page, se l'ha resa pubblica.",
-                    "Il tasto Chat ti riporta alla conversazione.",
+                    "Il tasto Chat ti riporta alla conversazione. Segnala ci avvisa se in una Page c'è qualcosa che non va.",
                     "I dischi si leggono da Discogs: se la sua collezione su Discogs è privata, non si vedono.",
                 ]),
             ]

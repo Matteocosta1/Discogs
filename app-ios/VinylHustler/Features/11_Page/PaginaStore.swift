@@ -5,7 +5,7 @@ import Supabase
 import SwiftUI
 import UIKit
 
-// V108 · PAGE — i dati.
+// V108 · PAGE — i dati. V109: foto, testo e collegamenti propri.
 // Sul server (tabella «pagine») restano solo le scelte e i numeri delle copie su Discogs: titoli e copertine si leggono
 // sempre da Discogs al momento (le regole della sua API non vogliono dati vecchi né copie conservate altrove).
 
@@ -20,13 +20,52 @@ struct ListaPagina: Identifiable, Hashable {
 struct LinkPagina: Identifiable, Hashable {
     let nome: String
     let url: URL
-    var id: String { nome }
+    var id: String { url.absoluteString }
+}
+
+/// V109 · I quattro social della pagina: si scrive solo il nome, l'indirizzo lo fa l'app.
+enum SocialPagina: String, CaseIterable, Identifiable {
+    case instagram, youtube, tiktok, x
+
+    var id: String { rawValue }
+
+    var nome: String {
+        switch self {
+        case .instagram: "Instagram"
+        case .youtube: "YouTube"
+        case .tiktok: "TikTok"
+        case .x: "X"
+        }
+    }
+
+    private var base: String {
+        switch self {
+        case .instagram: "https://www.instagram.com/"
+        case .youtube: "https://www.youtube.com/@"
+        case .tiktok: "https://www.tiktok.com/@"
+        case .x: "https://x.com/"
+        }
+    }
+
+    /// Dal nome scritto («@king», «king» o l'indirizzo intero) all'indirizzo; nil se non è un nome valido.
+    func url(_ scritto: String) -> URL? {
+        var t = scritto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.contains("/channel/") else { return nil }      // un canale senza nome va messo tra i Link
+        t = String(t.split(separator: "?", maxSplits: 1).first ?? "")
+        t = String(t.split(separator: "/").last ?? "")
+        while t.hasPrefix("@") { t.removeFirst() }
+        guard !t.isEmpty, t.count <= 60,
+              t.unicodeScalars.allSatisfy({ $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "._-".unicodeScalars.contains($0)) })
+        else { return nil }
+        return URL(string: base + t)
+    }
 }
 
 /// Tutto quello che una Page mostra: la mia, o quella di un altro.
 struct DatiPagina {
     var nome: String                    // l'account Discogs: «@nome»
     var sigla: String
+    var foto: String?                   // V109: la foto del profilo sul server; nil = si vede la sigla
     var bio: String
     var link: [LinkPagina]
     var mia: Bool
@@ -52,6 +91,27 @@ struct RigaPagina: Codable, Equatable {
     var wantlist: Bool
     var nascoste: [String]
     var liste: [Lista]
+    // V109: la testa della pagina
+    var bio: String?                    // nil = quella scritta su Discogs
+    var social: [String: String]
+    var link: [String]
+    var foto: String?
+
+    /// Anche i campi vuoti partono (come null): altrimenti il server terrebbe la foto o il testo appena tolti.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(pubblico, forKey: .pubblico)
+        try c.encode(muro, forKey: .muro)
+        try c.encode(tutti, forKey: .tutti)
+        try c.encode(wantlist, forKey: .wantlist)
+        try c.encode(nascoste, forKey: .nascoste)
+        try c.encode(liste, forKey: .liste)
+        try c.encode(bio, forKey: .bio)
+        try c.encode(social, forKey: .social)
+        try c.encode(link, forKey: .link)
+        try c.encode(foto, forKey: .foto)
+    }
 }
 
 /// La Page di un altro, come la manda il server (solo se è pubblica).
@@ -63,6 +123,10 @@ struct RigaAltrui: Decodable {
     var tutti: Bool
     var wantlist: Bool
     var liste: [RigaPagina.Lista]
+    var bio: String?
+    var social: [String: String]
+    var link: [String]
+    var foto: String?
 }
 
 @MainActor
@@ -77,11 +141,21 @@ final class PaginaStore {
     private(set) var tutti = true
     private(set) var wantlistVisibile = true
     private(set) var nascoste: Set<String> = ["Uncategorized"]
+    // V109: la testa della pagina
+    /// Il testo scritto qui; nil = quello di Discogs.
+    private(set) var bioMia: String?
+    private(set) var social: [String: String] = [:]
+    /// I collegamenti come li ha scritti (al massimo 5); sul server vanno solo quelli validi.
+    private(set) var linkMiei: [String] = []
+    /// Dove sta la foto sul server.
+    private(set) var foto: String?
+    private(set) var caricoFoto = false
 
     // quello che ho scritto di me su Discogs, e la mia wantlist
-    private(set) var bio = ""
+    private(set) var bioDiscogs = ""
     private(set) var sito: URL?
     private(set) var want: [DiscoColl] = []
+    var bio: String { bioMia ?? bioDiscogs }
     var errore: String?
 
     private var carico = false
@@ -97,17 +171,24 @@ final class PaginaStore {
         var tutti: Bool
         var wantlist: Bool
         var nascoste: [String]
+        // V109 (nelle scelte salvate dalla V108 non ci sono)
+        var bio: String?
+        var social: [String: String]?
+        var link: [String]?
+        var foto: String?
     }
 
     private init() {
         // le scelte dell'ultima volta: la pagina si vede subito, poi arriva il server
         if let d = UserDefaults.standard.data(forKey: Self.chiave), let s = try? JSONDecoder().decode(Scelte.self, from: d) {
             pubblico = s.pubblico; muro = s.muro; tutti = s.tutti; wantlistVisibile = s.wantlist; nascoste = Set(s.nascoste)
+            bioMia = s.bio; social = s.social ?? [:]; linkMiei = s.link ?? []; foto = s.foto
         }
     }
 
     private func ricorda() {
-        let s = Scelte(pubblico: pubblico, muro: muro, tutti: tutti, wantlist: wantlistVisibile, nascoste: nascoste.sorted())
+        let s = Scelte(pubblico: pubblico, muro: muro, tutti: tutti, wantlist: wantlistVisibile, nascoste: nascoste.sorted(),
+                       bio: bioMia, social: social, link: linkMiei, foto: foto)
         if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: Self.chiave) }
     }
 
@@ -124,7 +205,7 @@ final class PaginaStore {
         async let voluti = c.wantlistDi(u)
         if !letta { await leggiScelte() }
         if let p = try? await profilo {
-            bio = Self.pulita(p.profile ?? "")
+            bioDiscogs = Self.pulita(p.profile ?? "")
             sito = Self.indirizzo(p.homePage)
         }
         if let v = try? await voluti { want = Self.recenti(v.map { Self.daWant($0) }) }
@@ -135,10 +216,11 @@ final class PaginaStore {
         guard let client = Backend.shared.client, let utente = try? await client.auth.session.user else { return }
         io = utente.id
         do {
-            let righe: [RigaPagina] = try await client.from("pagine").select("id,pubblico,muro,tutti,wantlist,nascoste,liste")
+            let righe: [RigaPagina] = try await client.from("pagine").select("id,pubblico,muro,tutti,wantlist,nascoste,liste,bio,social,link,foto")
                 .eq("id", value: utente.id).limit(1).execute().value
             if let r = righe.first {
                 pubblico = r.pubblico; muro = r.muro; tutti = r.tutti; wantlistVisibile = r.wantlist; nascoste = Set(r.nascoste)
+                bioMia = r.bio; social = r.social; linkMiei = r.link; foto = r.foto
                 inviata = r
                 ricorda()
             }
@@ -146,6 +228,13 @@ final class PaginaStore {
         } catch {
             errore = "Non riesco a leggere le scelte della Page: \(error.localizedDescription)"
         }
+    }
+
+    /// Prima di aprire Gestisci: le scelte del server devono essere già qui, altrimenti si scriverebbe sopra a quelle.
+    /// false = non si riescono a leggere (l'avviso è già in «errore»).
+    func pronta() async -> Bool {
+        if !letta { await leggiScelte() }
+        return letta || io == nil
     }
 
     enum Esito {
@@ -175,6 +264,56 @@ final class PaginaStore {
     func mostra(lista nome: String, _ si: Bool) {
         if si { nascoste.remove(nome) } else { nascoste.insert(nome) }
         cambiato()
+    }
+
+    // V109: la testa della pagina
+
+    func metti(bio testo: String) {
+        let t = String(String.UnicodeScalarView(testo.unicodeScalars.prefix(160)))
+        bioMia = t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : t
+        cambiato()
+    }
+
+    func metti(_ s: SocialPagina, _ testo: String) {
+        let t = String(testo.prefix(120))
+        if t.isEmpty { social[s.rawValue] = nil } else { social[s.rawValue] = t }
+        cambiato()
+    }
+
+    /// La riga k dei collegamenti (la riga dopo l'ultima ne aggiunge uno).
+    func metti(link k: Int, _ testo: String) {
+        let t = String(testo.prefix(200))
+        if linkMiei.indices.contains(k) { linkMiei[k] = t } else if k < 5, !t.isEmpty { linkMiei.append(t) } else { return }
+        while linkMiei.last?.isEmpty == true { linkMiei.removeLast() }
+        cambiato()
+    }
+
+    /// Carica la foto nuova, poi la mette nella pagina e solo allora cancella la vecchia.
+    func metti(foto immagine: UIImage) async {
+        guard !caricoFoto else { return }
+        caricoFoto = true
+        defer { caricoFoto = false }
+        if io == nil {
+            let utente = try? await Backend.shared.client?.auth.session.user
+            io = utente?.id
+        }
+        guard let io else { errore = "Per la foto serve l'accesso con Apple."; return }
+        let pronta = await Task.detached(priority: .userInitiated) { FotoProfilo.jpeg(immagine) }.value
+        guard let dati = pronta else { errore = "Questa foto non si apre."; return }
+        let percorso = "\(io.uuidString.lowercased())/\(Int(Date().timeIntervalSince1970)).jpg"
+        guard await FotoProfilo.carica(percorso, dati) else { errore = "Foto non caricata: riprova."; return }
+        await cambia(foto: percorso)
+    }
+
+    func togliFoto() async { await cambia(foto: nil) }
+
+    private func cambia(foto nuova: String?) async {
+        let vecchia = foto
+        foto = nuova
+        ricorda()
+        attesa?.cancel()
+        await invia()
+        if let vecchia, vecchia != nuova, let i = inviata, i.foto == nuova { await FotoProfilo.cancella(vecchia) }
     }
 
     /// Mette o toglie una copia dal Muro. false = il Muro è pieno (15).
@@ -215,7 +354,25 @@ final class PaginaStore {
         // le liste (con i numeri delle copie) partono solo se la Page è pubblica: privata, sul server non serve niente
         let liste = pubblico ? listeVisibili(dischi).map { RigaPagina.Lista(n: $0.nome, i: $0.dischi.map(\.id)) } : []
         return RigaPagina(id: io, pubblico: pubblico, muro: muro.map { Array($0.prefix(15)) }, tutti: tutti,
-                          wantlist: wantlistVisibile, nascoste: Array(nascoste.sorted().prefix(300)), liste: liste)
+                          wantlist: wantlistVisibile, nascoste: Array(nascoste.sorted().prefix(300)), liste: liste,
+                          bio: bioMia?.trimmingCharacters(in: .whitespacesAndNewlines),
+                          social: socialValidi(), link: linkValidi(),
+                          foto: foto)
+    }
+
+    /// Solo i nomi validi, puliti: quello che si vede nella pagina è quello che parte.
+    private func socialValidi() -> [String: String] {
+        var puliti: [String: String] = [:]
+        for s in SocialPagina.allCases {
+            guard let u = s.url(social[s.rawValue] ?? "") else { continue }
+            puliti[s.rawValue] = u.lastPathComponent.replacingOccurrences(of: "@", with: "")
+        }
+        return puliti
+    }
+
+    private func linkValidi() -> [String] {
+        let buoni: [String] = linkMiei.compactMap { Self.indirizzo($0)?.absoluteString }
+        return Array(buoni.filter { $0.utf8.count <= 230 }.prefix(5))
     }
 
     private func invia() async {
@@ -232,6 +389,7 @@ final class PaginaStore {
         do {
             _ = try await client.from("pagine").upsert(riga, onConflict: "id").execute()
             inviata = riga
+            errore = nil
         } catch {
             errore = "Page non salvata sul server: \(error.localizedDescription)"
         }
@@ -260,14 +418,18 @@ final class PaginaStore {
 
     func listeVisibili(_ dischi: [DiscoColl]) -> [ListaPagina] { liste(dischi).filter { !nascoste.contains($0.nome) } }
 
-    /// «Discogs» c'è sempre; prima, se l'ho scritto su Discogs, il mio sito.
-    func link(_ username: String, sito: URL?) -> [LinkPagina] {
-        var l: [LinkPagina] = []
-        if let sito { l.append(LinkPagina(nome: Self.nomeSito(sito), url: sito)) }
+    /// I social e i collegamenti scritti in Gestisci; se non ce ne sono, il sito scritto su Discogs. «Discogs» c'è sempre.
+    func link(_ username: String, sito: URL?, social: [String: String], altri: [String]) -> [LinkPagina] {
+        var l: [LinkPagina] = SocialPagina.allCases.compactMap { s in
+            s.url(social[s.rawValue] ?? "").map { LinkPagina(nome: s.nome, url: $0) }
+        }
+        l += altri.compactMap { Self.indirizzo($0) }.map { LinkPagina(nome: Self.nomeSito($0), url: $0) }
+        if l.isEmpty, let sito { l.append(LinkPagina(nome: Self.nomeSito(sito), url: sito)) }
         if let u = URL(string: "https://www.discogs.com/user/\(username)"), !l.contains(where: { $0.nome == "Discogs" }) {
             l.append(LinkPagina(nome: "Discogs", url: u))
         }
-        return l
+        var visti: Set<String> = []
+        return l.filter { visti.insert($0.id).inserted }
     }
 
     // MARK: attrezzi
@@ -301,7 +463,8 @@ final class PaginaStore {
     static func indirizzo(_ testo: String?) -> URL? {
         let t = (testo ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !t.contains(" ") else { return nil }
-        let completo = t.lowercased().hasPrefix("http") ? t : "https://" + t
+        let basso = t.lowercased()
+        let completo = basso.hasPrefix("https://") || basso.hasPrefix("http://") ? t : "https://" + t
         guard let u = URL(string: completo), let h = u.host, h.contains(".") else { return nil }
         return u
     }
@@ -314,6 +477,94 @@ final class PaginaStore {
         if h.contains("bandcamp.") { return "Bandcamp" }
         if h.contains("youtube.") || h.contains("youtu.be") { return "YouTube" }
         return h.isEmpty ? "Sito" : h
+    }
+}
+
+// MARK: - La foto del profilo
+
+/// V109 · La foto della Page (contenitore «pagina-foto»): la vede solo chi può vedere la pagina, lo decide il server.
+@MainActor
+enum FotoProfilo {
+    private static let cache = NSCache<NSString, UIImage>()
+
+    /// Quadrata dal centro, 512 px, JPEG: rifacendola se ne vanno anche luogo e dati dello scatto.
+    nonisolated static func jpeg(_ img: UIImage) -> Data? {
+        let corto = min(img.size.width, img.size.height)
+        guard corto > 0 else { return nil }
+        let k = 512 / corto
+        let dim = CGSize(width: img.size.width * k, height: img.size.height * k)
+        let formato = UIGraphicsImageRendererFormat.default()
+        formato.scale = 1
+        formato.opaque = true
+        let quadrata = UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512), format: formato).image { _ in
+            img.draw(in: CGRect(x: (512 - dim.width) / 2, y: (512 - dim.height) / 2, width: dim.width, height: dim.height))
+        }
+        return quadrata.jpegData(compressionQuality: 0.85)
+    }
+
+    static func carica(_ percorso: String, _ dati: Data) async -> Bool {
+        guard var r = await richiesta("storage/v1/object/pagina-foto/" + percorso, metodo: "POST") else { return false }
+        r.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        guard let esito = try? await URLSession.shared.upload(for: r, from: dati),
+              (200..<300).contains((esito.1 as? HTTPURLResponse)?.statusCode ?? 0) else { return false }
+        if let img = UIImage(data: dati) { cache.setObject(img, forKey: percorso as NSString) }
+        return true
+    }
+
+    static func cancella(_ percorso: String) async {
+        guard let r = await richiesta("storage/v1/object/pagina-foto/" + percorso, metodo: "DELETE") else { return }
+        _ = try? await URLSession.shared.data(for: r)
+    }
+
+    static func pronta(_ percorso: String) -> UIImage? { cache.object(forKey: percorso as NSString) }
+
+    static func immagine(_ percorso: String) async -> UIImage? {
+        if let c = pronta(percorso) { return c }
+        guard let r = await richiesta("storage/v1/object/authenticated/pagina-foto/" + percorso, metodo: "GET"),
+              let esito = try? await URLSession.shared.data(for: r),
+              (esito.1 as? HTTPURLResponse)?.statusCode == 200, let img = UIImage(data: esito.0) else { return nil }
+        cache.setObject(img, forKey: percorso as NSString)
+        return img
+    }
+
+    private static func richiesta(_ strada: String, metodo: String) async -> URLRequest? {
+        guard let base = AppConfig.supabaseURL, let token = await Backend.shared.accessToken() else { return nil }
+        var r = URLRequest(url: base.appendingPathComponent(strada), timeoutInterval: 30)
+        r.httpMethod = metodo
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        r.setValue(AppConfig.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        return r
+    }
+}
+
+/// Il tondo della Page: la foto, oppure la sigla.
+struct TondoPagina: View {
+    let foto: String?
+    let sigla: String
+    let lato: CGFloat
+    @State private var immagine: UIImage?
+
+    var body: some View {
+        ZStack {
+            Color(hex: 0x0B0F0C)
+            if let immagine, foto != nil {
+                Image(uiImage: immagine).resizable().scaledToFill()
+            } else {
+                Text(sigla).font(Theme.mono(lato * 0.314, .bold)).foregroundStyle(Theme.glow)
+            }
+        }
+        .frame(width: lato, height: lato)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(Color.black, lineWidth: 2).padding(-1))
+        .overlay(Circle().stroke(Theme.glow, lineWidth: 1.5).padding(-2.75))
+        .padding(3.5)
+        .task(id: foto) {
+            guard let foto else { immagine = nil; return }
+            if let p = FotoProfilo.pronta(foto) { immagine = p; return }
+            let nuova = await FotoProfilo.immagine(foto)
+            guard !Task.isCancelled else { return }
+            immagine = nuova
+        }
     }
 }
 
