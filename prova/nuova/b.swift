@@ -486,6 +486,7 @@ private struct BustaFuori: View {
             }
             if p < 0.995, let i = fila?.costina, let t = trasformazione(lato, su: costa) {
                 Image(uiImage: i).resizable()
+                    .overlay(Color.black.opacity((1 - da.luceCosta) * Double(1 - p)))
                     .frame(width: lato, height: lato)
                     .projectionEffect(t)
                     .allowsHitTesting(false)

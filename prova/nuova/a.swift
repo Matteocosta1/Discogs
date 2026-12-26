@@ -112,7 +112,7 @@ struct Occhio {
     private(set) var copertina: CGImage?
     private(set) var costina: CGImage?
     var th: Float = 0
-    private(set) var luce: Float = 1
+    private(set) var luce: Float = 1, luceCosta: Float = 1
 
     init(indice: Int, w: Float, h: Float, t: Float) {
         self.indice = indice; self.w = Double(w); self.h = Double(h); self.t = Double(t)
@@ -143,7 +143,7 @@ struct Occhio {
         specchioFaccia.fondo.transform = occhio.forma(a, b, alto: -giu - h, basso: -giu)
         specchioCosta.fondo.transform = occhio.forma(sx, dx, alto: -giu - h, basso: -giu)
         if faccia.fondo.isHidden != fuori { faccia.fondo.isHidden = fuori; costa.fondo.isHidden = fuori }
-        luce = lc
+        luce = lc; luceCosta = ls
         faccia.illumina(lc); costa.illumina(ls)
         let k: Float = fuori ? 0.34 * vicino * vicino * vicino : 0.34
         specchioFaccia.illumina(lc * k); specchioCosta.illumina(ls * k)
@@ -181,6 +181,7 @@ struct PostoDisco {
     /// La costina sta a destra della copertina (dischi a destra del centro).
     var costaDestra = false
     var luce: Double = 1
+    var luceCosta: Double = 1
     /// La parte di copertina che si vede (il resto sta dietro al disco accanto), da 0 a 1 da sinistra a destra.
     var visto: ClosedRange<Double> = 0...1
 
@@ -190,8 +191,8 @@ struct PostoDisco {
         costa = [copertina[0], copertina[0], copertina[3], copertina[3]]
     }
 
-    init(copertina: [CGPoint], costa: [CGPoint], costaDestra: Bool, luce: Double, visto: ClosedRange<Double>) {
-        self.copertina = copertina; self.costa = costa; self.costaDestra = costaDestra; self.luce = luce; self.visto = visto
+    init(copertina: [CGPoint], costa: [CGPoint], costaDestra: Bool, luce: Double, luceCosta: Double, visto: ClosedRange<Double>) {
+        self.copertina = copertina; self.costa = costa; self.costaDestra = costaDestra; self.luce = luce; self.luceCosta = luceCosta; self.visto = visto
     }
 }
 
@@ -518,18 +519,19 @@ struct PostoDisco {
         }
         let a = d.angoli(occhio)
         func sposta(_ p: [CGPoint]) -> [CGPoint] { p.map { CGPoint(x: $0.x + origine.x, y: $0.y + origine.y) } }
-        return PostoDisco(copertina: sposta(a.copertina), costa: sposta(a.costa), costaDestra: d.th > 0, luce: Double(d.luce), visto: visto(k, d))
+        return PostoDisco(copertina: sposta(a.copertina), costa: sposta(a.costa), costaDestra: d.th > 0, luce: Double(d.luce), luceCosta: Double(d.luceCosta), visto: visto(k, d))
     }
 
     /// Quanta copertina si vede: dalla sua costina fino a quella del disco accanto, verso il centro.
     private func visto(_ k: Int, _ d: DiscoScena) -> ClosedRange<Double> {
         guard abs(d.th) > passoA / R * 0.5, let accanto = vivi[mod(d.th > 0 ? k - 1 : k + 1)], abs(accanto.th) < abs(d.th) else { return 0...1 }
-        let lato: Float = d.th > 0 ? 1 : -1
-        let x = Float(xSchermo(accanto.th) - W / 2) + lato * S * spesso * 0.5
-        // sulla copertina, a `q` dischi dal bordo, lo schermo è a S·D·(R−q)·sin / (D+R−(R−q)·cos): si ricava q
-        let sn = sin(d.th), cs = cos(d.th)
-        let r = x * (D + R) / (S * D * sn + x * cs)
-        let q = Double(min(max(0.05, (R - r) / Float(d.w)), 1))
+        guard accanto.h >= d.h else { return 0...1 }            // un 7" davanti a un 12": la copertina gli spunta sopra
+        // fino allo spigolo esterno della costina accanto; sulla copertina, a `q` dischi dal bordo, si ricava dove cade
+        let x = Double(accanto.angoli(occhio).costa[d.th > 0 ? 1 : 0].x) - occhio.cx
+        let sn = Double(sin(d.th)), cs = Double(cos(d.th)), lx = (d.th > 0 ? -d.t : d.t) / 2
+        let sd = occhio.scala * Occhio.distanza, raggio = Double(R)
+        let r = (x * (Occhio.distanza + raggio + lx * sn) - sd * lx * cs) / (sd * sn + x * cs)
+        let q = min(max(0.05, (raggio - r) / d.w), 1)
         return d.th > 0 ? (1 - q)...1 : 0...q
     }
 
