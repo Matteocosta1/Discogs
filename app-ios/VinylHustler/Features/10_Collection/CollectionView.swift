@@ -366,6 +366,7 @@ struct CollectionView: View {
         let id = UUID()
         let disco: DiscoColl
         let da: CGRect
+        let fila: FilaDisco?                            // V113: dallo sfoglio (`nil` da una riga della Lista)
     }
 
     var body: some View {
@@ -393,6 +394,7 @@ struct CollectionView: View {
                                    TastoFuori(nome: "Condividi") { _ in Suoni.tocco(); condividi = d }],
                            elimina: { await elimina(d) },
                            da: a.da,
+                           fila: a.fila,
                            chiudi: { alzato = nil; scaffale.esce(nil) })
                     .id(a.id)
                     .zIndex(2)
@@ -766,7 +768,7 @@ struct CollectionView: View {
     private func alza(_ d: DiscoColl, _ da: CGRect) {
         guard alzato == nil else { return }
         Suoni.tocco()
-        alzato = Alzato(disco: d, da: da)
+        alzato = Alzato(disco: d, da: da, fila: scaffaleASchermo ? FilaDisco(scaffale, d.id) : nil)
         scaffale.esce(d.id)                                  // V107: il disco lascia il suo posto nella fila, quelli accanto si scostano
     }
 

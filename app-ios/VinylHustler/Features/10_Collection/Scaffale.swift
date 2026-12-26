@@ -1,7 +1,5 @@
 import Observation
 import QuartzCore
-import RealityKit
-import simd
 import SwiftUI
 import UIKit
 
@@ -10,7 +8,9 @@ import UIKit
 ///   Il dito gira la ruota: ogni disco passa da un lato all'altro di taglio; nessuna copertina gira su sé stessa.
 ///   La fila è un giro: dopo l'ultimo torna il primo. Due dita, o l'icona, chiudono le copertine in costine;
 ///   tocco su una costina: si apre lì; tocco su una copertina (o sul nome sotto): quel disco esce.
-/// La scena è RealityKit; il movimento si calcola a ogni fotogramma (120 al secondo) fuori da SwiftUI.
+/// V113 · Il disegno è di Core Animation, a 120 al secondo sui telefoni che ci arrivano. Prima era RealityKit, che Apple tiene
+/// di norma a 60: il movimento si calcolava 120 volte al secondo, ma sullo schermo ne arrivava la metà. Le misure e la
+/// prospettiva sono le stesse di prima; il movimento si calcola a ogni fotogramma fuori da SwiftUI.
 /// Le misure della ruota vengono dal video di Plastic: raggio 2,407 dischi, un disco ogni 0,27, camera a 2,31.
 
 // MARK: - Un disco per lo scaffale
@@ -42,100 +42,157 @@ extension DiscoColl {
     var fermo = true
 }
 
+// MARK: - L'occhio
+
+/// Da dove si guarda la ruota: porta un punto della scena sullo schermo (x a destra, y in alto, z verso chi guarda).
+struct Occhio {
+    static let distanza = 2.31, altezza = 0.52
+    /// Il centro della tela e l'altezza in punti di un disco messo a z = 0.
+    var cx = 0.0, cy = 0.0, scala = 100.0
+
+    func punto(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
+        let k = scala * Self.distanza / (Self.distanza - z)
+        return CGPoint(x: cx + k * x, y: cy - k * (y - Self.altezza))
+    }
+
+    /// La trasformazione che mette un pannello quadrato (di lato `Pannello.lato`) tra due punti a terra `a` e `b`, con il lato
+    /// di sopra dell'immagine all'altezza `alto` e quello di sotto all'altezza `basso`: prospettiva esatta, una sola matrice.
+    func forma(_ a: (x: Double, z: Double), _ b: (x: Double, z: Double), alto: Double, basso: Double) -> CATransform3D {
+        let da = Self.distanza - a.z, db = Self.distanza - b.z, sd = scala * Self.distanza
+        let k = 1 / da, u = k / Double(Pannello.lato)
+        var t = CATransform3DIdentity
+        t.m11 = CGFloat((cx * (db - da) + sd * (b.x - a.x)) * u)
+        t.m12 = CGFloat(cy * (db - da) * u)
+        t.m14 = CGFloat((db - da) * u)
+        t.m22 = CGFloat(sd * (alto - basso) * u)
+        t.m41 = CGFloat((cx * da + sd * a.x) * k)
+        t.m42 = CGFloat((cy * da - sd * (alto - Self.altezza)) * k)
+        return t
+    }
+}
+
+/// Un'immagine piatta nella scena: sotto è nera, sopra la foto più o meno accesa (la luce).
+@MainActor final class Pannello {
+    nonisolated static let lato: CGFloat = 100
+    let fondo = CALayer()
+    private let foto = CALayer()
+    private var luce: Float = -1
+
+    init(grigio: CGFloat) {
+        for l in [fondo, foto] {
+            l.anchorPoint = .zero
+            l.bounds = CGRect(x: 0, y: 0, width: Self.lato, height: Self.lato)
+            l.position = .zero
+            l.allowsEdgeAntialiasing = true
+        }
+        fondo.backgroundColor = UIColor.black.cgColor
+        foto.backgroundColor = UIColor(white: grigio, alpha: 1).cgColor
+        foto.minificationFilter = .trilinear                     // le copertine viste di taglio non sfarfallano
+        fondo.addSublayer(foto)
+    }
+
+    func metti(_ immagine: CGImage) { foto.contents = immagine }
+
+    func illumina(_ l: Float) {
+        guard abs(l - luce) > 0.004 else { return }
+        luce = l
+        foto.opacity = l
+    }
+}
+
 // MARK: - Un disco nella scena
 
-/// Un disco in piedi: la costina davanti (z = 0), la copertina su tutte e due le facce che vanno in dentro, e sotto il suo riflesso.
+/// Un disco in piedi: la costina davanti (z = 0), la copertina sulla faccia che guarda il centro, e sotto il suo riflesso.
 @MainActor final class DiscoScena {
     let indice: Int
-    let w: Float, h: Float, t: Float
-    let radice = Entity()
-    private let facce: [ModelEntity]
-    private let coste: [ModelEntity]
-    private let riflessi: [ModelEntity]
-    private let riflessiCosta: [ModelEntity]
-    var texCop: TextureResource?
-    var texCosta: TextureResource?
-    var luceCop = -1
-    var luceCosta = -1
+    let w: Double, h: Double, t: Double
+    let radice = CALayer()
+    private let faccia = Pannello(grigio: 0.13), costa = Pannello(grigio: 0.16)
+    private let specchioFaccia = Pannello(grigio: 0.13), specchioCosta = Pannello(grigio: 0.16)
+    private(set) var copertina: CGImage?
+    private(set) var costina: CGImage?
     var th: Float = 0
+    private(set) var luce: Float = 1, luceCosta: Float = 1
 
     init(indice: Int, w: Float, h: Float, t: Float) {
-        self.indice = indice; self.w = w; self.h = h; self.t = t
-        let forme = Self.forme(w, h, t)
-        let corpo = ModelEntity(mesh: forme.corpo, materials: [UnlitMaterial(color: UIColor(white: 0.05, alpha: 1))])
-        corpo.position = SIMD3<Float>(0, h / 2, -w / 2)
-        func faccia(_ lato: Float, _ y: Float, _ giu: Bool = false) -> ModelEntity {
-            let e = ModelEntity(mesh: giu ? forme.facciaGiu : forme.faccia, materials: [UnlitMaterial(color: UIColor(white: 0.13, alpha: 1))])
-            e.position = SIMD3<Float>(lato * (t / 2 + 0.0006), y, -w / 2)
-            e.orientation = simd_quatf(angle: lato * .pi / 2, axis: SIMD3<Float>(0, 1, 0))
-            return e
-        }
-        func costa(_ y: Float, _ giu: Bool = false) -> ModelEntity {
-            let e = ModelEntity(mesh: giu ? forme.costaGiu : forme.costa, materials: [UnlitMaterial(color: UIColor(white: 0.16, alpha: 1))])
-            e.position = SIMD3<Float>(0, y, 0.0006)
-            return e
-        }
-        facce = [faccia(1, h / 2), faccia(-1, h / 2)]
-        coste = [costa(h / 2)]
-        // il riflesso: gli stessi piani sotto il pavimento, con l'immagine capovolta (la sfumatura verso il nero la mette la pagina)
-        riflessi = [faccia(1, -h / 2 - 0.004, true), faccia(-1, -h / 2 - 0.004, true)]
-        riflessiCosta = [costa(-h / 2 - 0.004, true)]
-        radice.addChild(corpo)
-        for e in facce + coste + riflessi + riflessiCosta { radice.addChild(e) }
+        self.indice = indice; self.w = Double(w); self.h = Double(h); self.t = Double(t)
+        for p in [specchioFaccia, specchioCosta, faccia, costa] { radice.addSublayer(p.fondo) }
     }
 
-    /// V110 · Le forme di un disco: sono uguali per tutti quelli della stessa misura (12", 10", 7"), quindi si fanno una volta
-    /// sola. Prima ogni disco che entrava nella ruota se ne costruiva nove nuove, proprio mentre scorreva.
-    private struct Forme { let corpo, faccia, facciaGiu, costa, costaGiu: MeshResource }
-    private static var pronte: [SIMD3<Float>: Forme] = [:]
+    func vesti(copertina i: CGImage) { copertina = i; faccia.metti(i); specchioFaccia.metti(i) }
+    func vesti(costina i: CGImage) { costina = i; costa.metti(i); specchioCosta.metti(i) }
 
-    private static func forme(_ w: Float, _ h: Float, _ t: Float) -> Forme {
-        let misura = SIMD3<Float>(w, h, t)
-        if let f = pronte[misura] { return f }
-        let f = Forme(corpo: .generateBox(width: t, height: h, depth: w),
-                      faccia: .generatePlane(width: w, height: h), facciaGiu: capovolto(w, h),
-                      costa: .generatePlane(width: t, height: h), costaGiu: capovolto(t, h))
-        pronte[misura] = f
-        return f
+    /// Il punto a terra che sta a `lx` dalla mezzeria del disco e a `dentro` dal bordo della ruota.
+    private func piede(_ lx: Double, _ dentro: Double) -> (x: Double, z: Double) {
+        let R = Double(ScaffaleScena.raggio), a = Double(th), s = sin(a), c = cos(a)
+        return (R * s + lx * c - dentro * s, R * c - R - lx * s - dentro * c)
     }
 
-    /// Un piano verticale come `generatePlane`, ma con l'immagine capovolta dall'alto in basso.
-    private static func capovolto(_ w: Float, _ h: Float) -> MeshResource {
-        var d = MeshDescriptor(name: "capovolto")
-        d.positions = MeshBuffers.Positions([SIMD3<Float>(-w / 2, -h / 2, 0), SIMD3<Float>(w / 2, -h / 2, 0), SIMD3<Float>(w / 2, h / 2, 0), SIMD3<Float>(-w / 2, h / 2, 0)])
-        d.normals = MeshBuffers.Normals([SIMD3<Float>](repeating: SIMD3<Float>(0, 0, 1), count: 4))
-        d.textureCoordinates = MeshBuffers.TextureCoordinates([SIMD2<Float>(0, 1), SIMD2<Float>(1, 1), SIMD2<Float>(1, 0), SIMD2<Float>(0, 0)])
-        d.primitives = .triangles([0, 1, 2, 0, 2, 3])
-        return (try? MeshResource.generate(from: [d])) ?? .generatePlane(width: w, height: h)
+    /// I piedi della copertina che si vede, da sinistra a destra: a destra del centro la costina è il suo lato destro.
+    private var piediFaccia: ((x: Double, z: Double), (x: Double, z: Double)) {
+        th > 0 ? (piede(-t / 2, w), piede(-t / 2, 0)) : (piede(t / 2, 0), piede(t / 2, w))
     }
 
-    /// La luce cambia con il posto sulla ruota: si ritocca il materiale solo quando cambia davvero (a scatti di 1/24).
-    func illumina(copertina lc: Float, costa ls: Float) {
-        let a = Int((lc * 24).rounded()), b = Int((ls * 24).rounded())
-        if a != luceCop {
-            luceCop = a
-            let m = Self.materiale(texCop, luce: CGFloat(a) / 24, fondo: 0.13)
-            for e in facce { e.model?.materials = [m] }
-            let r = Self.materiale(texCop, luce: CGFloat(a) / 24 * 0.34, fondo: 0.13)
-            for e in riflessi { e.model?.materials = [r] }
-        }
-        if b != luceCosta {
-            luceCosta = b
-            let m = Self.materiale(texCosta, luce: CGFloat(b) / 24, fondo: 0.16)
-            for e in coste { e.model?.materials = [m] }
-            let r = Self.materiale(texCosta, luce: CGFloat(b) / 24 * 0.34, fondo: 0.16)
-            for e in riflessiCosta { e.model?.materials = [r] }
-        }
+    /// Mette il disco al suo posto. `fuori`: la copertina è uscita (la disegna la sua pagina); resta solo il riflesso, che
+    /// torna man mano che la copertina si avvicina (`vicino`, 0…1).
+    func posa(_ occhio: Occhio, copertina lc: Float, costa ls: Float, fuori: Bool, vicino: Float) {
+        let (a, b) = piediFaccia, sx = piede(-t / 2, 0), dx = piede(t / 2, 0)
+        let giu = 0.004
+        faccia.fondo.transform = occhio.forma(a, b, alto: h, basso: 0)
+        costa.fondo.transform = occhio.forma(sx, dx, alto: h, basso: 0)
+        specchioFaccia.fondo.transform = occhio.forma(a, b, alto: -giu - h, basso: -giu)
+        specchioCosta.fondo.transform = occhio.forma(sx, dx, alto: -giu - h, basso: -giu)
+        if faccia.fondo.isHidden != fuori { faccia.fondo.isHidden = fuori; costa.fondo.isHidden = fuori }
+        luce = lc; luceCosta = ls
+        faccia.illumina(lc); costa.illumina(ls)
+        let k: Float = fuori ? 0.34 * vicino * vicino * vicino : 0.34
+        specchioFaccia.illumina(lc * k); specchioCosta.illumina(ls * k)
+        radice.zPosition = CGFloat(-abs(th))                     // chi sta più al centro è davanti
     }
 
-    static func materiale(_ tex: TextureResource?, luce: CGFloat, fondo: CGFloat) -> UnlitMaterial {
-        var m = UnlitMaterial()
-        if let tex {
-            m.color = .init(tint: UIColor(white: luce, alpha: 1), texture: .init(tex))
-        } else {
-            m.color = .init(tint: UIColor(white: fondo * luce, alpha: 1))
+    /// Dove si vedono la copertina e la costina, sulla tela (alto a sinistra, alto a destra, basso a destra, basso a sinistra).
+    func angoli(_ occhio: Occhio) -> (copertina: [CGPoint], costa: [CGPoint]) {
+        func quattro(_ a: (x: Double, z: Double), _ b: (x: Double, z: Double)) -> [CGPoint] {
+            [occhio.punto(a.x, h, a.z), occhio.punto(b.x, h, b.z), occhio.punto(b.x, 0, b.z), occhio.punto(a.x, 0, a.z)]
         }
-        return m
+        let (a, b) = piediFaccia
+        return (quattro(a, b), quattro(piede(-t / 2, 0), piede(t / 2, 0)))
+    }
+}
+
+/// Il disco della fila che esce: da quale sfoglio, quale disco, e le sue immagini come le mostra la fila in quel momento.
+@MainActor struct FilaDisco {
+    let scena: ScaffaleScena
+    let id: Int
+    let copertina: UIImage?
+    let costina: UIImage?
+
+    init(_ scena: ScaffaleScena, _ id: Int) {
+        self.scena = scena
+        self.id = id
+        (copertina, costina) = scena.immagini(id)
+    }
+}
+
+/// Il posto di un disco nella fila, sullo schermo: da qui parte e qui torna la copertina che esce.
+struct PostoDisco {
+    var copertina: [CGPoint]
+    var costa: [CGPoint]
+    /// La costina sta a destra della copertina (dischi a destra del centro).
+    var costaDestra = false
+    var luce: Double = 1
+    var luceCosta: Double = 1
+    /// La parte di copertina che si vede (il resto sta dietro al disco accanto), da 0 a 1 da sinistra a destra.
+    var visto: ClosedRange<Double> = 0...1
+
+    /// Un posto qualsiasi (una riga della Lista, una copertina della Page): un riquadro piatto, senza costina.
+    init(riquadro r: CGRect) {
+        copertina = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
+        costa = [copertina[0], copertina[0], copertina[3], copertina[3]]
+    }
+
+    init(copertina: [CGPoint], costa: [CGPoint], costaDestra: Bool, luce: Double, luceCosta: Double, visto: ClosedRange<Double>) {
+        self.copertina = copertina; self.costa = costa; self.costaDestra = costaDestra; self.luce = luce; self.luceCosta = luceCosta; self.visto = visto
     }
 }
 
@@ -145,8 +202,9 @@ extension DiscoColl {
     enum Fase { case fermo, dito, scivola, libera, pizzico }
 
     let stato = ScaffaleStato()
-    let radice = Entity()
-    private let camera = PerspectiveCamera()
+    /// La tela: una sola per scena, i dischi ci vivono sopra finché vive la scena.
+    let vista = UIView()
+    private var occhio = Occhio()
     private var link: CADisplayLink?
     private var usi = 0                                    // in quante viste è a schermo (girando il telefono, per un attimo due)
 
@@ -157,17 +215,24 @@ extension DiscoColl {
     private var grandi: [Int: URL] = [:]                   // copertine migliori arrivate dopo (dalla scheda del disco)
     private var vivi: [Int: DiscoScena] = [:]
     private var inCarico: Set<URL> = []
-    private static var copertine: [URL: TextureResource] = [:]
-    private static var ordine: [URL] = []
+    /// Le copertine già aperte. Quanto grandi e quante dipende dalla memoria del telefono: su quelli recenti sono più nitide
+    /// (Discogs arriva a 600) e se ne tengono di più, su quelli piccoli restano a 420.
+    private static let grande = ProcessInfo.processInfo.physicalMemory > 5_000_000_000
+    private static let copertine: NSCache<NSURL, UIImage> = {
+        let c = NSCache<NSURL, UIImage>()
+        c.totalCostLimit = grande ? 170 << 20 : 80 << 20
+        return c
+    }()
     private static var colori: [URL: UIColor] = [:]
 
     // V107 · la ruota di Plastic, misurata dal loro video: raggio 2,407 dischi, un disco ogni 0,27, camera a 2,31
-    private let R: Float = 2.407
-    private let D: Float = 2.31
+    static let raggio: Float = 2.407
+    private let R: Float = ScaffaleScena.raggio
+    private let D = Float(Occhio.distanza)
     private let passoA: Float = 0.27                       // tra due dischi, con le copertine aperte
     private let spesso: Float = 0.044                      // tutte le costine uguali e sottili
     private var passoC: Float { spesso + 0.004 }           // tra due costine, chiuse
-    private let occhioY: Float = 0.52
+    private let occhioY = Float(Occhio.altezza)
     private let tt: Float = .pi / 2 - asin(2.407 / (2.407 + 2.31))      // fin dove la ruota si vede
     private let onda: Float = 9
 
@@ -189,6 +254,7 @@ extension DiscoColl {
     // il varco: i dischi si scostano attorno a quello uscito
     private var vr: Float = 0, vv: Float = 0, vi = 0
     private var vT: Float = 0 { didSet { sveglia() } }
+    private var guidato = false                            // V113: il varco lo muove la copertina in volo
     private(set) var uscito: Int?
 
     // l'inquadratura
@@ -205,10 +271,8 @@ extension DiscoColl {
 
     override init() {
         super.init()
-        camera.camera.fieldOfViewOrientation = .vertical
-        camera.camera.fieldOfViewInDegrees = 40
-        camera.camera.near = 0.05
-        radice.addChild(camera)
+        vista.isUserInteractionEnabled = false                 // i gesti li prende la pagina
+        vista.backgroundColor = .clear
     }
 
     // MARK: vita
@@ -239,13 +303,14 @@ extension DiscoColl {
         if !vecchi.isEmpty, ids.count > vecchi.count, Array(ids.prefix(vecchi.count)) == vecchi {
             dischi = nuovi
             sporco = true
+            prepara()
             return
         }
         let prima = dischi.isEmpty
         dischi = nuovi
-        for d in vivi.values { d.radice.removeFromParent() }
+        for d in vivi.values { d.radice.removeFromSuperlayer() }
         vivi = [:]
-        uscito = nil; vr = 0; vT = 0; vv = 0
+        uscito = nil; guidato = false; vr = 0; vT = 0; vv = 0
         let n = Float(max(1, nuovi.count))
         if prima {
             let su: Float = copertine ? 1 : 0
@@ -256,6 +321,7 @@ extension DiscoColl {
         }
         v = 0; meta = c; off = 0; fase = .fermo
         sporco = true
+        prepara()
     }
 
     /// Quanto è alto il disco al centro e dove poggia, in una tela grande così (serve anche alla pagina, per la riga verde).
@@ -269,9 +335,8 @@ extension DiscoColl {
         guard size.width > 2, size.height > 2, size.width != W || size.height != H else { return }
         W = size.width; H = size.height
         S = Float(Self.misure(size).lato)
-        camera.camera.fieldOfViewInDegrees = 2 * atan(Float(H) / (2 * S * D)) * 180 / .pi
-        camera.position = SIMD3<Float>(0, occhioY, D)
-        sporco = true
+        occhio = Occhio(cx: Double(W) / 2, cy: Double(H) / 2, scala: Double(S))
+        disponi()                                              // subito, non al prossimo fotogramma
     }
 
     // MARK: conti di base
@@ -335,7 +400,7 @@ extension DiscoColl {
                 if a > 0.5 { off = 0 }
             }
         }
-        if abs(vT - vr) > 0.0008 || abs(vv) > 0.004 { molla(&vr, &vv, vT, 11, dt); m = true }
+        if !guidato, abs(vT - vr) > 0.0008 || abs(vv) > 0.004 { molla(&vr, &vv, vT, 11, dt); m = true }
         return m
     }
 
@@ -347,6 +412,7 @@ extension DiscoColl {
         meta = c
         if !senzaAvviso { fermato?(alCentro) }
         senzaAvviso = false
+        prepara()
     }
 
     private func versoDisco(_ m: Float) {
@@ -378,8 +444,8 @@ extension DiscoColl {
         guard let k = dischi.firstIndex(where: { $0.id == id }), dischi[k].copertina != url, grandi[id] != url else { return }
         grandi[id] = url
         let disco = dischi[k]
-        if let t = Self.copertine[url] {
-            if let d = vivi[k] { d.texCop = t; d.luceCop = -1; sporco = true }
+        if let t = Self.pronta(url) {
+            vivi[k]?.vesti(copertina: t)
         } else if !inCarico.contains(url) {
             inCarico.insert(url)
             Task { await self.carica(disco, url) }
@@ -409,16 +475,73 @@ extension DiscoColl {
         sporco = true
     }
 
-    /// V107 · Il disco è uscito dalla fila (la sua pagina è aperta): non si disegna, quelli accanto si scostano e la ruota
-    /// porta al centro il suo posto. `nil` = è tornato.
+    /// V107 · Il disco è uscito dalla fila (la sua pagina è aperta): non si disegna e la ruota porta al centro il suo posto.
+    /// `nil` = è tornato, o la pagina si è chiusa di colpo: se il varco è ancora aperto si richiude da solo.
     func esce(_ id: Int?) {
         if let id, let k = dischi.firstIndex(where: { $0.id == id }) {
-            uscito = k; vi = k; vT = 1
+            uscito = k; vi = k
             if alCentro != k || fase != .fermo { senzaAvviso = true; vaiA(k) }
         } else {
+            guidato = false
             uscito = nil; vT = 0
         }
         sporco = true
+    }
+
+    /// V113 · La copertina in volo guida il varco: i dischi accanto si scostano e si richiudono insieme a lei, con lo stesso
+    /// orologio (`p`: 0 è al suo posto nella fila, 1 è in primo piano). Prima si richiudevano dopo, quando lei era già sparita.
+    func guida(_ p: Float) {
+        guard uscito != nil else { return }
+        guidato = true
+        vr = min(max(0, p), 1); vv = 0; vT = vr
+        sporco = true
+    }
+
+    /// V113 · La copertina è arrivata: nello stesso fotogramma ricompare il disco della fila, esattamente dove lei è atterrata.
+    func atterra() {
+        guidato = false
+        uscito = nil; vr = 0; vv = 0; vT = 0
+        disponi()
+    }
+
+    /// V113 · Dove sta adesso il posto di un disco, sullo schermo: vale anche mentre la ruota gira.
+    func posto(_ id: Int) -> PostoDisco? {
+        guard let k = dischi.firstIndex(where: { $0.id == id }), W > 0 else { return nil }
+        let d: DiscoScena
+        if let vivo = vivi[k] {
+            d = vivo
+        } else {                                               // uscito dalla vista girando: il bordo da quella parte
+            let h = Self.altezza(dischi[k].formato), n = Float(dischi.count)
+            var q = Self.modulo(Float(k) - c, n)
+            if q > n / 2 { q -= n }
+            d = DiscoScena(indice: k, w: h, h: h, t: spesso)
+            d.th = min(max(-tt, q * passoA / R), tt)
+        }
+        let a = d.angoli(occhio)
+        func sposta(_ p: [CGPoint]) -> [CGPoint] { p.map { CGPoint(x: $0.x + origine.x, y: $0.y + origine.y) } }
+        return PostoDisco(copertina: sposta(a.copertina), costa: sposta(a.costa), costaDestra: d.th > 0, luce: Double(d.luce), luceCosta: Double(d.luceCosta), visto: visto(k, d))
+    }
+
+    /// Quanta copertina si vede: dalla sua costina fino a quella del disco accanto, verso il centro.
+    private func visto(_ k: Int, _ d: DiscoScena) -> ClosedRange<Double> {
+        guard abs(d.th) > passoA / R * 0.5, let accanto = vivi[mod(d.th > 0 ? k - 1 : k + 1)], abs(accanto.th) < abs(d.th) else { return 0...1 }
+        guard accanto.h >= d.h else { return 0...1 }            // un 7" davanti a un 12": la copertina gli spunta sopra
+        // fino allo spigolo esterno della costina accanto; sulla copertina, a `q` dischi dal bordo, si ricava dove cade
+        let x = Double(accanto.angoli(occhio).costa[d.th > 0 ? 1 : 0].x) - occhio.cx
+        let sn = Double(sin(d.th)), cs = Double(cos(d.th)), lx = (d.th > 0 ? -d.t : d.t) / 2
+        let sd = occhio.scala * Occhio.distanza, raggio = Double(R)
+        let r = (x * (Occhio.distanza + raggio + lx * sn) - sd * lx * cs) / (sd * sn + x * cs)
+        let q = min(max(0.05, (raggio - r) / d.w), 1)
+        return d.th > 0 ? (1 - q)...1 : 0...q
+    }
+
+    /// Le immagini di un disco come le mostra la fila (per la copertina in volo).
+    func immagini(_ id: Int) -> (copertina: UIImage?, costina: UIImage?) {
+        guard let k = dischi.firstIndex(where: { $0.id == id }) else { return (nil, nil) }
+        let d = vivi[k], url = grandi[id] ?? dischi[k].copertina
+        let cop = d?.copertina ?? url.flatMap { Self.pronta($0) }
+        let costa = d?.costina ?? Self.disegnaCosta(dischi[k], colore: url.flatMap { Self.colori[$0] })
+        return (cop.map { UIImage(cgImage: $0) }, costa.map { UIImage(cgImage: $0) })
     }
 
     /// Dove sta ogni disco: n è la strada fatta sul bordo della ruota dal centro in fuori, n / R il suo angolo. La ruota gira
@@ -426,6 +549,9 @@ extension DiscoColl {
     private func disponi() {
         let N = dischi.count
         guard N > 0, W > 0 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)                  // ogni fotogramma lo decide la ruota, niente animazioni sotto
+        defer { CATransaction.commit() }
         let ag = min(max(0, a), 1)
         let f = Int(c.rounded(.down)), fr = c - Float(f)
         let apertura = liscio(ag * 1.6)
@@ -447,13 +573,10 @@ extension DiscoColl {
             let d = vivo(i)
             visti.insert(i)
             d.th = th
-            d.radice.position = SIMD3<Float>(R * sin(th), 0, R * cos(th) - R)
-            d.radice.orientation = simd_quatf(angle: th, axis: SIMD3<Float>(0, 1, 0))
-            d.radice.isEnabled = uscito != i
             let bordi = 1 - 0.74 * liscio((abs(th) / tt - mx(0.60, 0.66, ag)) / 0.40)       // si spengono verso i bordi
             let giro: Float = N > 2 ? liscio((Float(N) / 2 - q) / 0.9) : 1
-            let luce = bordi * giro
-            d.illumina(copertina: luce * (0.80 + 0.20 * liscio(abs(th) / 0.5)), costa: luce)
+            let luce = bordi * giro * 0.88                      // la luce che si vedeva con RealityKit, misurata a confronto
+            d.posa(occhio, copertina: luce * (0.80 + 0.20 * liscio(abs(th) / 0.5)), costa: luce, fuori: uscito == i, vicino: 1 - vr)
         }
         let nD = N / 2, nS = N - 1 - nD
         var n: Float = 0, ap: Float = 0
@@ -473,7 +596,7 @@ extension DiscoColl {
             posa(mod(f - j), n, q, f - j); ap = aj
         }
         for (i, d) in vivi where !visti.contains(i) {
-            d.radice.removeFromParent(); vivi[i] = nil
+            d.radice.removeFromSuperlayer(); vivi[i] = nil
         }
         let k = alCentro
         if k != stato.foco {
@@ -493,18 +616,18 @@ extension DiscoColl {
         let h = Self.altezza(dischi[i].formato)
         let d = DiscoScena(indice: i, w: h, h: h, t: spesso)
         vivi[i] = d
-        radice.addChild(d.radice)
+        vista.layer.addSublayer(d.radice)
         let disco = dischi[i]
         let url = grandi[disco.id] ?? disco.copertina
-        if let url, let t = Self.copertine[url] {
-            d.texCop = t
+        if let url, let t = Self.pronta(url) {
+            d.vesti(copertina: t)
         } else if let url, !inCarico.contains(url) {
             inCarico.insert(url)
             Task { await self.carica(disco, url) }
         }
         let colore = url.flatMap { Self.colori[$0] }
         if let t = Self.costine[ChiaveCosta(disco, colore)] {
-            d.texCosta = t                                       // già scritta: la costina c'è subito
+            d.vesti(costina: t)                                  // già scritta: la costina c'è subito
         } else {
             Task { await self.vestiCosta(disco, colore: colore) }
         }
@@ -517,26 +640,42 @@ extension DiscoColl {
         return f.contains("7\"") ? 0.59 : (f.contains("10\"") ? 0.82 : 1)
     }
 
+    private static func pronta(_ url: URL) -> CGImage? { copertine.object(forKey: url as NSURL)?.cgImage }
+
+    /// V113 · A ruota ferma si preparano le copertine dei dischi vicini ancora fuori vista: scorrendo ci sono già.
+    private func prepara() {
+        guard dischi.count > 1 else { return }
+        let k = alCentro
+        for j in 1...min(18, dischi.count - 1) {
+            for i in Set([mod(k + j), mod(k - j)]) {
+                let disco = dischi[i]
+                guard let url = grandi[disco.id] ?? disco.copertina, Self.pronta(url) == nil, !inCarico.contains(url) else { continue }
+                inCarico.insert(url)
+                Task { await self.carica(disco, url) }
+            }
+        }
+    }
+
     private func carica(_ disco: DiscoScaffale, _ url: URL) async {
         defer { inCarico.remove(url) }
         guard let risposta = try? await URLSession.shared.data(from: url) else { return }
         let dati = risposta.0
         // la foto si apre e si rimpicciolisce fuori dal filo principale: lo scaffale non deve mai fermarsi
+        let lato: CGFloat = Self.grande ? 600 : 420
         let pronta = await Task.detached(priority: .utility) { () -> CGImage? in
             guard let im = UIImage(data: dati) else { return nil }
-            let lato: CGFloat = 420
             let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1; fmt.opaque = true
             return UIGraphicsImageRenderer(size: CGSize(width: lato, height: lato), format: fmt).image { _ in
                 im.draw(in: CGRect(x: 0, y: 0, width: lato, height: lato))
                 UIColor(white: 0, alpha: 0.3).setStroke()
-                UIBezierPath(rect: CGRect(x: 1, y: 1, width: lato - 2, height: lato - 2)).stroke()      // il bordo della busta
+                let b = lato / 420                                                                      // il bordo della busta
+                let bordo = UIBezierPath(rect: CGRect(x: b, y: b, width: lato - 2 * b, height: lato - 2 * b))
+                bordo.lineWidth = b
+                bordo.stroke()
             }.cgImage
         }.value
-        guard let cg = pronta,
-              let tex = try? await TextureResource(image: cg, options: .init(semantic: .color)) else { return }
-        Self.copertine[url] = tex
-        Self.ordine.append(url)
-        if Self.ordine.count > 220 { let via = Self.ordine.removeFirst(); Self.copertine[via] = nil }
+        guard let cg = pronta else { return }
+        Self.copertine.setObject(UIImage(cgImage: cg), forKey: url as NSURL, cost: cg.bytesPerRow * cg.height)
         let colore = Self.coloreBordo(cg)
         Self.colori[url] = colore
         // a tutti i dischi in vista con questa copertina (V110: prima solo a quello che l'aveva chiesta, e la seconda copia dello
@@ -544,7 +683,7 @@ extension DiscoColl {
         for (k, d) in vivi where dischi.indices.contains(k) {
             let suo = dischi[k]
             guard (grandi[suo.id] ?? suo.copertina) == url else { continue }
-            d.texCop = tex; d.luceCop = -1; sporco = true
+            d.vesti(copertina: cg)
             Task { await self.vestiCosta(suo, colore: colore) }
         }
     }
@@ -565,7 +704,7 @@ extension DiscoColl {
         let artista: String, titolo: String, etichetta: String, colore: UIColor?
         init(_ d: DiscoScaffale, _ c: UIColor?) { artista = d.artista; titolo = d.titolo; etichetta = d.etichetta; colore = c }
     }
-    private static var costine: [ChiaveCosta: TextureResource] = [:]
+    private static var costine: [ChiaveCosta: CGImage] = [:]
     private static var ordineCostine: [ChiaveCosta] = []
 
     /// La costina si scrive fuori dal filo principale (prima ogni disco che entrava nella ruota fermava il movimento per scriverla).
@@ -574,19 +713,17 @@ extension DiscoColl {
         var pronta = Self.costine[chiave]
         if pronta == nil {
             let disegno = await Task.detached(priority: .userInitiated) { Self.disegnaCosta(disco, colore: colore) }.value
-            guard let disegno, let tex = try? await TextureResource(image: disegno, options: .init(semantic: .color)) else { return }
-            pronta = tex
+            guard let disegno else { return }
+            pronta = disegno
             if Self.costine[chiave] == nil {
-                Self.costine[chiave] = tex
+                Self.costine[chiave] = disegno
                 Self.ordineCostine.append(chiave)
                 if Self.ordineCostine.count > 260 { Self.costine[Self.ordineCostine.removeFirst()] = nil }
             }
         }
         // se intanto è arrivata la copertina, vale la costina con il suo colore, non questa grigia
         if colore == nil, let url = grandi[disco.id] ?? disco.copertina, Self.colori[url] != nil { return }
-        if let k = dischi.firstIndex(where: { $0.id == disco.id }), let d = vivi[k] {
-            d.texCosta = pronta; d.luceCosta = -1; sporco = true
-        }
+        if let pronta, let k = dischi.firstIndex(where: { $0.id == disco.id }) { vivi[k]?.vesti(costina: pronta) }
     }
 
     /// La costina: «Artista • Titolo» dall'alto in basso, l'etichetta in fondo, sul colore del bordo della copertina.
@@ -639,8 +776,8 @@ extension DiscoColl {
 
     /// Il riquadro sullo schermo della copertina di un disco (da dove parte la sua pagina).
     private func riquadro(_ d: DiscoScena) -> CGRect {
-        let xa = xSchermo(d.th), xb = xSchermo(d.th, dentro: d.w)
-        let alto = CGFloat(S * d.h)
+        let xa = xSchermo(d.th), xb = xSchermo(d.th, dentro: Float(d.w))
+        let alto = CGFloat(S) * CGFloat(d.h)
         return CGRect(x: min(xa, xb), y: base - alto, width: max(6, abs(xa - xb)), height: alto)
     }
 
@@ -752,6 +889,24 @@ extension DiscoColl {
 
 // MARK: - La vista
 
+/// La tela della scena dentro SwiftUI. La tela è della scena, non di questa vista: se la vista si rifà, i dischi restano.
+private struct TelaRuota: UIViewRepresentable {
+    let scena: ScaffaleScena
+
+    final class Culla: UIView {}
+
+    func makeUIView(context: Context) -> Culla {
+        let c = Culla()
+        c.isUserInteractionEnabled = false
+        scena.vista.frame = c.bounds
+        scena.vista.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        c.addSubview(scena.vista)
+        return c
+    }
+
+    func updateUIView(_ c: Culla, context: Context) {}
+}
+
 /// La tela dello sfoglio con i suoi gesti e il tasto costine ↔ copertine: la usano la Collection e il Digging.
 struct TelaScaffale: View {
     let scena: ScaffaleScena
@@ -764,10 +919,7 @@ struct TelaScaffale: View {
             let area = g.frame(in: .global)
             let m = ScaffaleScena.misure(g.size)
             let _ = (scena.origine = area.origin)
-            RealityView { content in
-                content.camera = .virtual
-                content.add(scena.radice)
-            }
+            TelaRuota(scena: scena)
             .overlay(alignment: .top) {
                 // il pavimento: la riga verde dove poggiano i dischi e, sotto, il riflesso che sfuma nel nero
                 VStack(spacing: 0) {

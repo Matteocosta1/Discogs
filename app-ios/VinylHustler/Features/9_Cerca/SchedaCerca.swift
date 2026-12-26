@@ -527,6 +527,7 @@ struct ScavaView: View {
         let id = UUID()
         let voce: VoceCerca
         let da: CGRect
+        let fila: FilaDisco
     }
     private let ascolto = Ascolto.shared
     private let carrello = Carrello.shared
@@ -562,13 +563,14 @@ struct ScavaView: View {
     }
 
     var body: some View {
-        let k = mostrato
         GeometryReader { g in
             let bordo: CGFloat = largo ? max(0, 16 - g.safeAreaInsets.leading) : 18
             VStack(spacing: largo ? 0 : 12) {
                 HStack(spacing: 10) {
                     Text("DIGGING").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
-                    Text(voci.isEmpty ? "" : "\(RigaCerca.numero(k + 1)) / \(RigaCerca.numero(quanti))").font(Theme.mono(10)).tracking(1).foregroundStyle(Theme.muted)
+                    // V113: conto, nome, traccia e tasti sono viste loro: mentre la ruota corre si riscrivono solo queste righe,
+                    // non tutta la pagina con lo sfoglio (come in Collection dalla V110)
+                    VistaSua { Text(voci.isEmpty ? "" : "\(RigaCerca.numero(mostrato + 1)) / \(RigaCerca.numero(quanti))").font(Theme.mono(10)).tracking(1).foregroundStyle(Theme.muted) }
                     Spacer()
                     Button("Chiudi") { Suoni.chiudi(); ascolto.chiudi(); inVerticale { dismiss() } }
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
@@ -580,14 +582,14 @@ struct ScavaView: View {
                         .padding(.bottom, largo ? 4 : 0)
                     if largo {
                         HStack(spacing: 22) {
-                            info(voci[k])
-                            brano.frame(maxWidth: 270)
-                            comandi
+                            VistaSua { info(voci[mostrato]) }
+                            VistaSua { brano }.frame(maxWidth: 270)
+                            VistaSua { comandi }
                         }
                     } else {
-                        info(voci[k])
-                        brano
-                        comandi
+                        VistaSua { info(voci[mostrato]) }
+                        VistaSua { brano }
+                        VistaSua { comandi }
                     }
                 } else if !finiti {
                     Spacer()
@@ -676,10 +678,13 @@ struct ScavaView: View {
         Suoni.tocco()
         if ascolto.fonte == .video, ascolto.suona { ascolto.playPausa() }      // il video non può suonare coperto (regola di YouTube)
         if largo {
-            inVerticale { scaffale.esce(v.id); uscito = Uscito(voce: v, da: CGRect(x: 180, y: 300, width: 6, height: 150)) }
+            inVerticale {
+                uscito = Uscito(voce: v, da: CGRect(x: 180, y: 300, width: 6, height: 150), fila: FilaDisco(scaffale, v.id))
+                scaffale.esce(v.id)
+            }
         } else {
+            uscito = Uscito(voce: v, da: da, fila: FilaDisco(scaffale, v.id))
             scaffale.esce(v.id)
-            uscito = Uscito(voce: v, da: da)
         }
     }
 
@@ -710,6 +715,7 @@ struct ScavaView: View {
                                   TastoFuori(nome: "Condividi") { _ in Suoni.tocco(); condividiLink = u },
                                   TastoFuori(nome: "Scheda") { _ in Suoni.tocco(); chiudiPagina(); scheda = v }],
                           da: u.da,
+                          fila: u.fila,
                           chiudi: { chiudiPagina() })
     }
 
@@ -852,6 +858,12 @@ struct ScavaView: View {
         guard !Task.isCancelled, ascolto.releaseID == id else { return }
         if let i = ascolto.brani.firstIndex(where: { ascolto.fonteDi($0) != .nessuna }) { ascolto.scegli(i) }
     }
+}
+
+/// Una parte di pagina che si aggiorna da sola: quello che legge mentre si disegna rifà lei, non la pagina che la contiene.
+struct VistaSua<Contenuto: View>: View {
+    @ViewBuilder let fai: () -> Contenuto
+    var body: some View { fai() }
 }
 
 extension VoceCerca {

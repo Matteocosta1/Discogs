@@ -1,3 +1,5 @@
+import Observation
+import QuartzCore
 import SwiftUI
 import UIKit
 
@@ -6,6 +8,9 @@ import UIKit
 ///   con i solchi, le pause tra le tracce e l'etichetta di quella stampa (il nome dell'etichetta, scritto).
 ///   Sotto: titolo, artista, valore, le schede Disco / Stampa e i tasti. «Chiudi», un tocco fuori o tirando giù:
 ///   il vinile rientra e la copertina torna al suo posto.
+/// V113 · Il volo ha un orologio solo (`VoloDisco`, 120 al secondo) e il suo posto nella fila lo chiede a ogni fotogramma:
+/// tornando atterra dove la ruota sta davvero, girandosi di taglio in prospettiva insieme al vinile, mentre i dischi accanto
+/// si richiudono. Prima tornava dove era stata toccata (la ruota intanto si era spostata), aspettava ferma e spariva.
 
 // MARK: - Il vinile
 
@@ -26,17 +31,24 @@ struct VinileScaffale: View {
     var body: some View {
         GeometryReader { g in
             let d = min(g.size.width, g.size.height)
+            // V113: solchi ed etichetta si disegnano una volta e poi girano come una foto (prima tutti i cerchi si ridisegnavano
+            // a ogni fotogramma del giro)
             ZStack {
                 ZStack {
                     solchi
                     centro(d)
                 }
+                .frame(width: d, height: d)
+                .drawingGroup()
                 .rotationEffect(giro)
-                luce(d)
-                Circle().fill(Color.black).frame(width: d * 0.024, height: d * 0.024)
+                ZStack {
+                    luce(d)
+                    Circle().fill(Color.black).frame(width: d * 0.024, height: d * 0.024)
+                }
+                .frame(width: d, height: d)
+                .drawingGroup()
             }
             .frame(width: d, height: d)
-            .drawingGroup()
             .frame(width: g.size.width, height: g.size.height)
         }
     }
@@ -97,8 +109,110 @@ struct VinileScaffale: View {
         return Circle()
             .fill(AngularGradient(stops: stops, center: .center))
             .mask(Circle().strokeBorder(Color.white, lineWidth: d * 0.285).padding(d * 0.018))
-            .blendMode(.plusLighter)
     }
+}
+
+// MARK: - Il volo
+
+/// Il battito dello schermo: chiama `giro` a ogni fotogramma, fino a 120 al secondo dove il telefono ci arriva.
+@MainActor private final class Battito: NSObject {
+    private var link: CADisplayLink?
+    private let giro: @MainActor (Double) -> Void
+
+    init(_ giro: @escaping @MainActor (Double) -> Void) { self.giro = giro }
+
+    var acceso: Bool { link != nil }
+
+    func parti() {
+        guard link == nil else { return }
+        let l = CADisplayLink(target: self, selector: #selector(batte(_:)))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+
+    func fermati() { link?.invalidate(); link = nil }
+
+    @objc private func batte(_ l: CADisplayLink) { giro(min(0.034, max(0.004, l.targetTimestamp - l.timestamp))) }
+}
+
+/// Il viaggio della copertina tra la fila e il primo piano, e il dito che la tira giù.
+@MainActor @Observable final class VoloDisco {
+    /// 0 = al suo posto nella fila, 1 = in primo piano.
+    private(set) var p = 0.0
+    /// Quanto è tirata giù, in punti.
+    private(set) var giu = 0.0
+    var tirato: Double { min(1, giu / 260) }
+
+    @ObservationIgnored private var vp = 0.0
+    @ObservationIgnored private var meta = 0.0
+    @ObservationIgnored private var forza = 13.0
+    @ObservationIgnored private var vg = 0.0
+    @ObservationIgnored private var dito = false
+    @ObservationIgnored private var battito: Battito?
+    @ObservationIgnored private var aOgniPasso: ((Double) -> Void)?
+    @ObservationIgnored private var arrivato: (() -> Void)?
+
+    func esci(aOgniPasso: @escaping (Double) -> Void) {
+        self.aOgniPasso = aOgniPasso
+        meta = 1; forza = 13
+        parti()
+    }
+
+    /// Torna al suo posto; `arrivato` nel fotogramma in cui ci arriva.
+    func torna(_ arrivato: @escaping () -> Void) {
+        self.arrivato = arrivato
+        meta = 0; forza = 16; dito = false
+        parti()
+    }
+
+    func tira(_ y: Double) { dito = true; vg = 0; giu = max(0, y) }
+    func lascia() { dito = false; parti() }
+
+    func spegni() { battito?.fermati(); battito = nil; aOgniPasso = nil; arrivato = nil }
+
+    private func parti() {
+        if battito == nil { battito = Battito { [weak self] dt in self?.passo(dt) } }
+        battito?.parti()
+    }
+
+    /// Una molla senza rimbalzo, a passi piccoli: il movimento è uguale a 60 e a 120 fotogrammi.
+    private static func molla(_ x: inout Double, _ v: inout Double, _ T: Double, _ o: Double, _ dt: Double) {
+        let n = max(1, Int((dt / 0.004).rounded(.up))), h = dt / Double(n)
+        for _ in 0..<n { v += (o * o * (T - x) - 2 * o * v) * h; x += v * h }
+    }
+
+    private func passo(_ dt: Double) {
+        var x = p, fermo = true
+        Self.molla(&x, &vp, meta, forza, dt)
+        if abs(meta - x) < 0.004, abs(vp) < 0.12 { x = meta; vp = 0 } else { fermo = false }
+        if x != p { p = x; aOgniPasso?(x) }
+        if !dito, meta == 1, giu != 0 {                          // lasciata a metà: torna su
+            var g = giu
+            Self.molla(&g, &vg, 0, 20, dt)
+            if abs(g) < 0.3, abs(vg) < 4 { g = 0; vg = 0 } else { fermo = false }
+            giu = max(0, g)
+        }
+        guard fermo else { return }
+        battito?.fermati()
+        if meta == 0, let fine = arrivato { arrivato = nil; fine() }
+    }
+}
+
+/// La trasformazione che porta un quadrato di lato `lato` su quattro punti qualsiasi (alto a sinistra, alto a destra, basso a
+/// destra, basso a sinistra). `nil` se i punti stanno su una riga: di taglio non si vede niente.
+func trasformazione(_ lato: CGFloat, su q: [CGPoint]) -> ProjectionTransform? {
+    let x0 = q[0].x, y0 = q[0].y, x1 = q[1].x, y1 = q[1].y, x2 = q[2].x, y2 = q[2].y, x3 = q[3].x, y3 = q[3].y
+    let dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3
+    let dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3
+    let det = dx1 * dy2 - dx2 * dy1
+    guard abs(det) > 1 else { return nil }
+    let g = (dx3 * dy2 - dx2 * dy3) / det, h = (dx1 * dy3 - dx3 * dy1) / det
+    var t = ProjectionTransform()
+    t.m11 = (x1 - x0 + g * x1) / lato; t.m12 = (y1 - y0 + g * y1) / lato; t.m13 = g / lato
+    t.m21 = (x3 - x0 + h * x3) / lato; t.m22 = (y3 - y0 + h * y3) / lato; t.m23 = h / lato
+    t.m31 = x0; t.m32 = y0; t.m33 = 1
+    return t
 }
 
 // MARK: - La pagina del disco
@@ -125,18 +239,19 @@ struct DiscoFuori: View {
     let tasti: [TastoFuori]
     /// Elimina (rosso, due tocchi): solo in Collection.
     var elimina: (() async -> Void)? = nil
-    /// Da dove parte la copertina, sullo schermo.
+    /// Da dove parte la copertina, sullo schermo (una riga della Lista, una copertina della Page).
     let da: CGRect
+    /// V113 · Lo sfoglio da cui esce, e quale disco è: il suo posto si chiede alla ruota a ogni fotogramma.
+    var fila: FilaDisco? = nil
     let chiudi: () -> Void
 
-    @State private var su = false
+    @State private var volo = VoloDisco()
     @State private var fuori = false
     @State private var dati = false
     @State private var scheda = 0
     @State private var conferma = false
     @State private var via = false
     @State private var chiuso = false
-    @State private var giu: CGFloat = 0
 
     var body: some View {
         GeometryReader { g in
@@ -145,18 +260,19 @@ struct DiscoFuori: View {
             let cz = min(W * 0.56, H * 0.30, 250).rounded()
             let alto = max(54, H * 0.07)
             let fine = CGPoint(x: (W - cz * 0.42) / 2, y: alto + cz / 2)
-            let inizio = CGPoint(x: da.midX - area.minX, y: da.midY - area.minY)
-            let tirato = min(1, giu / 260)
             ZStack(alignment: .topLeading) {
-                velo(tirato)
-                vinile(cz, fine)
-                busta(cz, fine, inizio, tirato)
+                VeloFuori(volo: volo, tocco: esci)
+                BustaFuori(volo: volo, copertina: copertina, fila: fila, etichetta: etichetta, titolo: titolo, fuori: fuori,
+                           lato: cz, fine: fine, origine: area.origin, posto: posto, tocco: esci)
+                    .scaleEffect(via ? 0.82 : 1, anchor: UnitPoint(x: fine.x / max(1, W), y: fine.y / max(1, H)))
+                    .opacity(via ? 0 : 1)
                 informazioni
                     .frame(width: min(W - 32, 420))
                     .frame(maxWidth: .infinity)
                     .padding(.top, alto + cz + 18)
-                    .opacity(dati ? 1 - Double(tirato) : 0)
-                    .offset(y: dati ? giu * 0.6 : 10)
+                    .offset(y: dati ? 0 : 10)
+                    .opacity(dati ? 1 : 0)
+                    .modifier(SegueIlDito(volo: volo))
                 Button("Chiudi") { esci() }
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                     .frame(minWidth: 60, minHeight: 44)
@@ -166,50 +282,24 @@ struct DiscoFuori: View {
             }
             .gesture(
                 DragGesture(minimumDistance: 14)
-                    .onChanged { v in if dati { giu = max(0, v.translation.height) } }
+                    .onChanged { v in if dati, !chiuso { volo.tira(v.translation.height) } }
                     .onEnded { v in
-                        if v.translation.height > 90 { esci() } else { withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { giu = 0 } }
+                        if v.translation.height > 90 { esci() } else { volo.lascia() }
                     }
             )
         }
+        .allowsHitTesting(!chiuso)                                // mentre torna al suo posto la fila si può già sfogliare
         .onAppear {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.88)) { su = true }
+            volo.esci { p in fila?.scena.guida(Float(p)) }
             withAnimation(.spring(response: 0.6, dampingFraction: 0.9).delay(0.26)) { fuori = true }
             withAnimation(.easeOut(duration: 0.26).delay(0.42)) { dati = true }
         }
+        .onDisappear { volo.spegni() }
     }
 
-    private func velo(_ tirato: CGFloat) -> some View {
-        let buio: Double = su ? 0.9 * (1 - 0.55 * Double(tirato)) : 0
-        return Color.black.opacity(buio)
-            .ignoresSafeArea()
-            .contentShape(Rectangle())
-            .onTapGesture { esci() }
-    }
-
-    /// Il vinile: sta dietro la busta ed esce verso destra rotolando.
-    private func vinile(_ cz: CGFloat, _ fine: CGPoint) -> some View {
-        let x: CGFloat = fine.x + (fuori ? cz * 0.44 : 0)
-        return VinileScaffale(etichetta: etichetta, titolo: titolo, giro: .degrees(fuori ? 0 : -150))
-            .frame(width: cz * 0.955, height: cz * 0.955)
-            .position(x: x, y: fine.y)
-            .opacity(su && !via ? 1 : 0)
-            .offset(y: giu)
-            .allowsHitTesting(false)
-    }
-
-    private func busta(_ cz: CGFloat, _ fine: CGPoint, _ inizio: CGPoint, _ tirato: CGFloat) -> some View {
-        let lato = CGSize(width: su ? cz : max(4, da.width), height: su ? cz : da.height)
-        let scala: CGFloat = (via ? 0.82 : 1) * (1 - 0.1 * tirato)
-        return ImmagineRete(url: copertina, px: 750) { Theme.panel }
-            .frame(width: lato.width, height: lato.height)
-            .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
-            .shadow(color: .black.opacity(su ? 0.6 : 0), radius: 16, y: 10)
-            .scaleEffect(scala)
-            .opacity(via ? 0 : 1)
-            .position(su ? fine : inizio)
-            .offset(y: su ? giu : 0)
-            .onTapGesture { esci() }
+    /// Il posto del disco adesso.
+    private func posto() -> PostoDisco {
+        fila.flatMap { $0.scena.posto($0.id) } ?? PostoDisco(riquadro: da)
     }
 
     private var righe: [(String, String)] { Array((scheda == 0 ? disco : stampa).filter { !$0.1.isEmpty }.prefix(5)) }
@@ -296,18 +386,130 @@ struct DiscoFuori: View {
         }
     }
 
-    /// Il vinile rientra, poi la copertina torna al suo posto nella fila.
+    /// Il vinile rientra e la copertina torna al suo posto nella fila; quando ci arriva, il disco della fila prende il suo posto
+    /// nello stesso fotogramma.
     private func esci() {
         guard !chiuso else { return }
         chiuso = true
         Suoni.tocco()
-        withAnimation(.easeOut(duration: 0.16)) { dati = false }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.95)) { fuori = false }
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.92).delay(0.16)) { su = false; giu = 0 }
+        withAnimation(.easeOut(duration: 0.14)) { dati = false }
+        withAnimation(.easeOut(duration: 0.18)) { fuori = false }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(600))
-            chiudi()
+            try? await Task.sleep(for: .milliseconds(90))
+            volo.torna {
+                fila?.scena.atterra()
+                chiudi()
+            }
         }
+    }
+}
+
+// V113 · Le parti che si muovono a ogni fotogramma sono viste loro: il resto della pagina (dati, schede, tasti) non si rifà.
+
+/// Il buio dietro la pagina: arriva e se ne va con la copertina. Un tocco chiude.
+private struct VeloFuori: View {
+    let volo: VoloDisco
+    let tocco: () -> Void
+
+    var body: some View {
+        Color.black.opacity(0.9 * volo.p * (1 - 0.55 * volo.tirato))
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture { tocco() }
+    }
+}
+
+/// I dati sotto la copertina scendono e sfumano con il dito.
+private struct SegueIlDito: ViewModifier {
+    let volo: VoloDisco
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(1 - volo.tirato)
+            .offset(y: volo.giu * 0.6)
+    }
+}
+
+/// La copertina con la sua costina e, dietro, il vinile: un oggetto solo, dal suo posto nella fila al primo piano e ritorno.
+private struct BustaFuori: View {
+    let volo: VoloDisco
+    let copertina: URL?
+    let fila: FilaDisco?
+    let etichetta: String
+    let titolo: String
+    let fuori: Bool
+    let lato: CGFloat
+    let fine: CGPoint
+    let origine: CGPoint
+    let posto: () -> PostoDisco
+    let tocco: () -> Void
+
+    var body: some View {
+        let p = CGFloat(volo.p), da = posto()
+        let mezzo = lato / 2 * (1 - 0.1 * CGFloat(volo.tirato)), cy = fine.y + CGFloat(volo.giu)
+        let arrivo = [CGPoint(x: fine.x - mezzo, y: cy - mezzo), CGPoint(x: fine.x + mezzo, y: cy - mezzo),
+                      CGPoint(x: fine.x + mezzo, y: cy + mezzo), CGPoint(x: fine.x - mezzo, y: cy + mezzo)]
+        let busta = tra(da.copertina, arrivo, p)
+        // la costina resta attaccata al suo lato della copertina e si assottiglia mentre la copertina si gira verso chi guarda
+        let spigolo = da.costaDestra ? [arrivo[1], arrivo[1], arrivo[2], arrivo[2]] : [arrivo[0], arrivo[0], arrivo[3], arrivo[3]]
+        let costa = tra(da.costa, spigolo, p)
+        let apre = min(1, p / 0.4)
+        let da0 = da.visto.lowerBound * (1 - Double(apre)), a1 = 1 - (1 - da.visto.upperBound) * (1 - Double(apre))
+        let ombra = (1 - da.luce) * Double(1 - p)
+        ZStack(alignment: .topLeading) {
+            if let t = trasformazione(lato, su: busta) {
+                ZStack {
+                    VinileScaffale(etichetta: etichetta, titolo: titolo, giro: .degrees(fuori ? 0 : -150))
+                        .frame(width: lato * 0.955, height: lato * 0.955)
+                        .offset(x: fuori ? lato * 0.44 : 0)
+                        .opacity(p > 0.5 ? 1 : 0)                  // prima è tutto dentro la busta
+                        .allowsHitTesting(false)
+                    ZStack {
+                        ImmagineRete(url: copertina, px: 750) {
+                            if let i = fila?.copertina { Image(uiImage: i).resizable() } else { Theme.panel }
+                        }
+                        .frame(width: lato, height: lato)
+                        .clipped()
+                        // vicino alla fila è la stessa immagine che mostra la fila: all'arrivo non cambia niente
+                        if let i = fila?.copertina, p < 0.5 { Image(uiImage: i).resizable().opacity(Double(1 - p * 2)) }
+                        Color.black.opacity(ombra)
+                    }
+                    .frame(width: lato, height: lato)
+                    .clipShape(Finestra(da: da0, a: a1, raggio: 2 * p))
+                    .shadow(color: .black.opacity(0.6 * Double(p)), radius: 16, y: 10)
+                    .onTapGesture { tocco() }
+                }
+                .frame(width: lato, height: lato)
+                .projectionEffect(t)
+            }
+            if p < 0.995, let i = fila?.costina, let t = trasformazione(lato, su: costa) {
+                Image(uiImage: i).resizable()
+                    .overlay(Color.black.opacity((1 - da.luceCosta) * Double(1 - p)))
+                    .frame(width: lato, height: lato)
+                    .projectionEffect(t)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// I quattro angoli a metà strada, dalla fila (coordinate dello schermo) alla pagina.
+    private func tra(_ a: [CGPoint], _ b: [CGPoint], _ p: CGFloat) -> [CGPoint] {
+        zip(a, b).map { u, v in
+            let x = u.x - origine.x, y = u.y - origine.y
+            return CGPoint(x: x + (v.x - x) * p, y: y + (v.y - y) * p)
+        }
+    }
+}
+
+/// La parte di copertina che si vede, da sinistra a destra (0…1).
+private struct Finestra: Shape {
+    let da: Double, a: Double
+    let raggio: CGFloat
+
+    func path(in r: CGRect) -> Path {
+        Path(roundedRect: CGRect(x: r.minX + r.width * CGFloat(da), y: r.minY, width: r.width * CGFloat(max(0, a - da)), height: r.height),
+             cornerRadius: raggio, style: .continuous)
     }
 }
 
