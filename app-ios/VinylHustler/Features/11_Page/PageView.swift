@@ -416,7 +416,7 @@ struct PaginaCorpo: View {
                             .lineLimit(4)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    FlowLayout(spazio: 14) {
+                    FlowLayout(spazio: 14, traRighe: 6) {
                         ForEach(dati.link) { l in
                             Button(l.nome) { openURL(l.url) }
                                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)

@@ -691,13 +691,15 @@ struct FlowPillole: View {
 /// Disposizione a righe che vanno a capo (come le pillole del mock-up).
 struct FlowLayout: Layout {
     var spazio: CGFloat = 6
+    /// V109: lo spazio tra una riga e l'altra (se manca è uguale a quello tra le voci).
+    var traRighe: CGFloat?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let larghezza = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, rigaAlta: CGFloat = 0, piuLarga: CGFloat = 0
         for s in subviews {
             let d = s.sizeThatFits(.unspecified)
-            if x > 0 && x + d.width > larghezza { x = 0; y += rigaAlta + spazio; rigaAlta = 0 }
+            if x > 0 && x + d.width > larghezza { x = 0; y += rigaAlta + (traRighe ?? spazio); rigaAlta = 0 }
             x += d.width + spazio
             rigaAlta = max(rigaAlta, d.height)
             piuLarga = max(piuLarga, x - spazio)
@@ -709,7 +711,7 @@ struct FlowLayout: Layout {
         var x = bounds.minX, y = bounds.minY, rigaAlta: CGFloat = 0
         for s in subviews {
             let d = s.sizeThatFits(.unspecified)
-            if x > bounds.minX && x + d.width > bounds.maxX { x = bounds.minX; y += rigaAlta + spazio; rigaAlta = 0 }
+            if x > bounds.minX && x + d.width > bounds.maxX { x = bounds.minX; y += rigaAlta + (traRighe ?? spazio); rigaAlta = 0 }
             s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(d))
             x += d.width + spazio
             rigaAlta = max(rigaAlta, d.height)
