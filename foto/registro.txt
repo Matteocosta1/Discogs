@@ -1,0 +1,45 @@
+nuova: FOTO 01fermo
+nuova: FOTO 02mezzo
+nuova: FOTO 03costine
+nuova: FOTO 04orizz
+nuova: tempo per fotogramma ms: 0.3032015208333405
+nuova: VIDEO
+nuova: toccato 3 a x=260.0
+nuova: ATTERRATO
+nuova: toccato 1 a x=101.0
+nuova: ATTERRATO
+nuova: STOP
+nuova: FOTO 05prima
+nuova: toccato 3 a x=260.0
+nuova: FOTO 06p000
+nuova: FOTO 07p008
+nuova: FOTO 08p025
+nuova: FOTO 09p050
+nuova: FOTO 10p080
+nuova: FOTO 11p100
+nuova: FOTO 12c080
+nuova: FOTO 13c050
+nuova: FOTO 14c025
+nuova: FOTO 15c008
+nuova: FOTO 16c000
+nuova: ATTERRATO
+nuova: FOTO 17atterrato
+nuova: toccato 4 a x=197.0
+nuova: FOTO 20s030
+nuova: FOTO 21s010
+nuova: FOTO 22s000
+nuova: ATTERRATO
+nuova: FOTO 23atterrato
+nuova: FINITO
+vecchia: FOTO 01fermo
+vecchia: FOTO 02mezzo
+vecchia: FOTO 03costine
+vecchia: FOTO 04orizz
+vecchia: tempo per fotogramma ms: 0.37207893750002086
+vecchia: VIDEO
+vecchia: toccato 3 a x=260.0
+vecchia: ATTERRATO
+vecchia: toccato 1 a x=101.0
+vecchia: ATTERRATO
+vecchia: STOP
+vecchia: FINITO
