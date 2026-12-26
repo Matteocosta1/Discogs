@@ -83,7 +83,7 @@ struct FoglioEsporta: View {
             HStack {
                 Text(tipo.titolo).font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 Spacer()
-                Button("Chiudi") { Suoni.testa(); dismiss() }
+                Button("Chiudi") { Suoni.chiudi(); dismiss() }
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
             }
             HStack(spacing: 14) {

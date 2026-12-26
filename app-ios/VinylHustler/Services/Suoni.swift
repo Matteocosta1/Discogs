@@ -1,19 +1,21 @@
 import AVFoundation
 import UIKit
 
-/// I suoni dell'interfaccia (V60): i file di JARVIS, con la stessa logica di JARVIS (file in Resources/Suoni).
+/// I suoni dell'interfaccia: V111, quelli di JARVIS di oggi (Mark XVI), più leggeri e con volumi vicini tra loro, con la
+/// stessa logica di JARVIS (file in Resources/Suoni). Prima (V60) erano quelli di ottobre.
 /// Lo stesso suono vuol dire sempre la stessa cosa, come nel mock-up approvato:
-///   «tick»            un tocco: Vendi/Bozza, passi, tracce; nel REC un tick per ogni disco agganciato
-///   «sezione»         V78: il tocco su un'icona della barra in basso (Foto, Bozze, Magazzino…), scelto da Alessandro
+///   «tick»            un tocco: bottoni, «Chiudi», icone della barra in basso; nel REC un tick per ogni disco agganciato
+///   «sezione»         la fotocamera si apre
 ///   «iconaavvio»      V78: ogni icona della barra che entra all'avvio, scelto da Alessandro
-///   «clicktesta»      le icone tonde in alto (X della fotocamera e del lettore, Seleziona, grafico, menu)
+///   «dock»            le icone in alto (menu, carrello, grafico, «i»)
 ///   «apertura»        l'app si apre (mp3 scelto da Alessandro: resta quello di prima)
-///   «aperturacamera»  la fotocamera si apre
-///   «scheda» → «schedapronta»   qualcosa carica → è pronto (il primo sfuma quando parte il secondo):
+///   «scheda» → «olo»  qualcosa carica → è pronto (il primo sfuma quando parte il secondo):
 ///                     scatto → disco riconosciuto, Statistiche che contano → grafico disegnato
 ///   «chatcarica»      il testo che si stampa (Bozze, Magazzino, Settings, finestra Ascolto); sfuma con `chatPronta()`
-///   «chatsvuota»      qualcosa che si toglie: Elimina, Pubblica che svuota le Bozze, ordine annullato
+///   «filovia»         qualcosa che si toglie: Elimina, Pubblica che svuota le Bozze, ordine annullato
 ///   «pronto»          il «fatto»: online su Discogs, Spedito, Pubblica finita, fine del REC
+///   «filo»            qualcosa che arriva: un messaggio, un ordine
+/// La ruota di Collection e Digging è muta: c'è già la vibrazione.
 /// L'errore (non riconosciuto) è un doppio segnale basso generato al volo.
 /// Si spengono in Settings › Suoni dell'interfaccia.
 @MainActor
@@ -23,21 +25,32 @@ enum Suoni {
     // MARK: - I suoni
 
     /// Un tocco.
-    static func tocco() { riproduci("tick", volume: 1.0) }
+    static func tocco() {
+        ultimoTocco = Date()
+        riproduci("tick", volume: 1.0)
+    }
+    private static var ultimoTocco = Date.distantPast
     /// Un'icona in basso che si carica all'avvio (V78: «iconaavvio»).
     static func icona() { riproduci("iconaavvio", volume: 0.6) }
-    /// Il tocco su un'icona della barra in basso (V78: «sezione»).
-    static func sezione() { riproduci("sezione", volume: 1.0) }
-    /// Le icone tonde in alto.
-    static func testa() { riproduci("clicktesta", volume: 1.0) }
+    /// Il tocco su un'icona della barra in basso (V111: il click leggero dei bottoni).
+    /// Se a cambiare sezione è un bottone che ha appena suonato (per esempio «Chat» in una Page) il click resta uno solo.
+    static func sezione() {
+        if Date().timeIntervalSince(ultimoTocco) > 0.15 { tocco() }
+    }
+    /// Le icone in alto.
+    static func testa() { riproduci("dock", volume: 0.85) }
+    /// «Chiudi» e le X: come un tocco, come in JARVIS (V111).
+    static func chiudi() { tocco() }
+    /// Arriva un messaggio o un ordine (V111).
+    static func arrivo() { riproduci("filo", volume: 0.6) }
     /// L'app si apre (file «apertura»).
     static func apertura() { riproduci("apertura", volume: 0.8) }
     /// La fotocamera si apre.
-    static func camera() { riproduci("aperturacamera", volume: 1.0) }
+    static func camera() { riproduci("sezione", volume: 1.0) }
     /// Il «fatto».
-    static func fatto() { riproduci("pronto", volume: 1.0) }
+    static func fatto() { riproduci("pronto", volume: 0.37) }
     /// Qualcosa si toglie o si svuota.
-    static func svuota() { riproduci("chatsvuota", volume: 1.0) }
+    static func svuota() { riproduci("filovia", volume: 0.7) }
 
     /// Qualcosa carica («scheda»): sfuma quando arriva `schedaPronta()`.
     static func schedaApre() {
@@ -46,12 +59,12 @@ enum Suoni {
         lettoreScheda = p
         p.play()
     }
-    /// È pronto: il caricamento sfuma e parte «schedapronta».
+    /// È pronto: il caricamento sfuma e parte «olo».
     static func schedaPronta() {
         guard attivi else { return }
         sfuma(lettoreScheda, 0.18)
         lettoreScheda = nil
-        riproduci("schedapronta", volume: 1.0)
+        riproduci("olo", volume: 0.28)
     }
     /// V91 · La stampa delle liste (Bozze, Inventario, Cerca): il suono del caricamento si ripete finché serve e si chiude
     /// esattamente quando l'ultimo disco è stampato (sfuma negli ultimi 60 ms). Ogni stampa spegne solo il suo suono.
@@ -110,7 +123,7 @@ enum Suoni {
     static func seleziona() { tocco() }
     /// Discogs rifiuta o non risponde.
     static func nego() { errore() }
-    static func nuovoOrdine() { riproduci("schedapronta", volume: 1.0) }
+    static func nuovoOrdine() { arrivo() }
     /// Statistiche: il caricamento lo fanno `schedaApre` / `schedaPronta`.
     static func elaboro() {}
     static func pronto() {}
@@ -159,7 +172,7 @@ enum Suoni {
     /// All'avvio: i suoni dei tocchi più frequenti, già aperti prima del primo tocco.
     static func prepara() {
         guard attivi else { return }
-        for nome in ["tick", "sezione", "clicktesta"] where pronti[nome] == nil {
+        for nome in ["tick", "dock", "sezione"] where pronti[nome] == nil {
             guard let p = lettore(nome, volume: 1) else { continue }
             p.prepareToPlay()
             pronti[nome] = [p]

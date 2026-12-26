@@ -709,7 +709,7 @@ extension DiscoColl {
             return nil
         }
         guard spostato < 8, let i = pesca(punto), let d = vivi[i] else { return nil }
-        if aT < 0.5 { Suoni.tocco(); mostraCopertine(true, su: i); return nil }
+        if aT < 0.5 { mostraCopertine(true, su: i); return nil }
         medio.impactOccurred()
         return (dischi[i].id, riquadro(d))
     }
@@ -744,7 +744,7 @@ extension DiscoColl {
         let si = a > (a0 > 0.5 ? 0.8 : 0.2)
         aT = si ? 1 : 0; aS = a; aV = 0; sV = 0
         fase = .fermo
-        if stato.copertine != si { stato.copertine = si; morbido.impactOccurred(); Suoni.tocco() }
+        if stato.copertine != si { stato.copertine = si; morbido.impactOccurred() }
         if si { fermato?(alCentro) }
         sporco = true
     }

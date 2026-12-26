@@ -36,7 +36,7 @@ struct SpedizioneSheet: View {
                 HStack {
                     Text("SPEDIZIONE").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                     Spacer()
-                    Button("Chiudi") { Suoni.testa(); dismiss() }
+                    Button("Chiudi") { Suoni.chiudi(); dismiss() }
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                 }
 

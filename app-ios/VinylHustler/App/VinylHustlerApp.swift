@@ -102,7 +102,7 @@ struct RootView: View {
             try? await Task.sleep(for: .milliseconds(Int(AvvioIcone.durata * 1000) - 750))
             avvio = nil
         }
-        .onChange(of: tab) { _, _ in Suoni.sezione() }      // V78: il suono delle icone in basso
+        .onChange(of: tab) { _, _ in Suoni.sezione() }      // V111: il click leggero sulle icone in basso
         .onChange(of: seller.lastError) { _, e in if e != nil { Suoni.nego() } }
         .onAppear {
             // V85: ogni volta che l'app si apre (da chiusa) parte da Foto; se l'ha aperta una notifica, va dove porta la notifica.

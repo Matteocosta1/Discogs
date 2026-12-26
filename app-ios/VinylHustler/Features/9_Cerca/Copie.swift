@@ -94,7 +94,7 @@ struct CopieView: View {
                     Text(quante.map { "COPIE · \($0)" } ?? "COPIE").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Chiudi") { Suoni.testa(); dismiss() }.foregroundStyle(Theme.accent)
+                    Button("Chiudi") { Suoni.chiudi(); dismiss() }.foregroundStyle(Theme.accent)
                 }
             }
             .sheet(item: $scelta) { c in CopiaSheet(copiaID: c.id, nomeDisco: nome) }
@@ -229,7 +229,7 @@ struct PaginaWebView: View {
                     Text("DISCOGS").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Chiudi") { Suoni.testa(); dismiss() }.foregroundStyle(Theme.accent)
+                    Button("Chiudi") { Suoni.chiudi(); dismiss() }.foregroundStyle(Theme.accent)
                 }
             }
         }
@@ -341,7 +341,7 @@ struct CopiaSheet: View {
                     Text("COPIA").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Chiudi") { Suoni.testa(); dismiss() }.foregroundStyle(Theme.accent)
+                    Button("Chiudi") { Suoni.chiudi(); dismiss() }.foregroundStyle(Theme.accent)
                 }
             }
             .task(id: copiaID) {

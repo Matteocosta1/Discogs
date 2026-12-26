@@ -192,7 +192,7 @@ final class ChatStore {
                 giriDaCompleta += 1
             }
             await caricaNomi()
-            if nonLetti > prima { Suoni.schedaPronta() }
+            if nonLetti > prima { Suoni.arrivo() }
             if errore != nil { errore = nil }
         } catch {
             if error.isCancellation { return }

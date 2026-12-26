@@ -173,7 +173,7 @@ struct PaginaVista: View {
     /// In alto nella Page di un altro: «Chiudi», come nella conversazione.
     private var barraAltro: some View {
         HStack {
-            Button("Chiudi") { Suoni.testa(); altro?.chiudi() }
+            Button("Chiudi") { Suoni.chiudi(); altro?.chiudi() }
                 .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent)
                 .frame(minHeight: 44)
             Spacer()

@@ -189,7 +189,7 @@ struct SchedaCerca: View {
                     Text("DISCO").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Chiudi") { Suoni.testa(); dismiss() }.foregroundStyle(Theme.accent)
+                    Button("Chiudi") { Suoni.chiudi(); dismiss() }.foregroundStyle(Theme.accent)
                 }
             }
             .task(id: id) { await carica() }
@@ -386,7 +386,7 @@ struct ScansionaView: View {
             HStack {
                 Text("SCANSIONA").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 Spacer()
-                Button { Suoni.testa(); motore.ferma(); dismiss() } label: {
+                Button { Suoni.chiudi(); motore.ferma(); dismiss() } label: {
                     Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.accent)
                         .frame(width: 36, height: 36)
                         .background(Color.black.opacity(0.45), in: Circle())
@@ -570,7 +570,7 @@ struct ScavaView: View {
                     Text("DIGGING").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                     Text(voci.isEmpty ? "" : "\(RigaCerca.numero(k + 1)) / \(RigaCerca.numero(quanti))").font(Theme.mono(10)).tracking(1).foregroundStyle(Theme.muted)
                     Spacer()
-                    Button("Chiudi") { Suoni.testa(); ascolto.chiudi(); inVerticale { dismiss() } }
+                    Button("Chiudi") { Suoni.chiudi(); ascolto.chiudi(); inVerticale { dismiss() } }
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                 }
                 .frame(minHeight: largo ? 30 : nil)

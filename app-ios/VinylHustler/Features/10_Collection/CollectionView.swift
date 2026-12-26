@@ -1343,7 +1343,7 @@ struct ScegliChat: View {
                     Text("CHAT").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Chiudi") { Suoni.testa(); dismiss() }.foregroundStyle(Theme.accent)
+                    Button("Chiudi") { Suoni.chiudi(); dismiss() }.foregroundStyle(Theme.accent)
                 }
             }
         }

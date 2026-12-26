@@ -63,7 +63,7 @@ struct ChatView: View {
 
             if let aperta {
                 ConversazioneView(altro: aperta) {
-                    Suoni.testa()
+                    Suoni.chiudi()
                     withAnimation(.snappy(duration: 0.32)) { self.aperta = nil }
                 }
                 .transition(.move(edge: .trailing))
@@ -93,7 +93,7 @@ struct ChatView: View {
         switch r.cosa {
         case .indietro:
             guard aperta != nil else { return false }
-            Suoni.testa()
+            Suoni.chiudi()
             withAnimation(.snappy(duration: 0.32)) { aperta = nil }
             Vinyl.shared.rispondi("Fatto.")
             return true
@@ -587,7 +587,7 @@ struct SceltaDisco: View {
             HStack {
                 Text("DISCO").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 Spacer()
-                Button("Chiudi") { Suoni.testa(); dismiss() }
+                Button("Chiudi") { Suoni.chiudi(); dismiss() }
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
             }
             ScrollView {
@@ -664,7 +664,7 @@ struct AllegaChat: View {
             HStack {
                 Text("ALLEGA").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 Spacer()
-                Button("Chiudi") { Suoni.testa(); dismiss() }
+                Button("Chiudi") { Suoni.chiudi(); dismiss() }
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
             }
             voce("Foto", "camera") { scegli(.foto) }
@@ -711,7 +711,7 @@ struct NomeChat: View {
             HStack {
                 Text("NOME").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 Spacer()
-                Button("Chiudi") { Suoni.testa(); confermato = true; dismiss() }
+                Button("Chiudi") { Suoni.chiudi(); confermato = true; dismiss() }
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
             }
             Text("Gli altri utenti ti trovano e ti vedono così. Si cambia anche da Settings.")
@@ -792,7 +792,7 @@ struct VistaFotoChat: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button("Chiudi") { Suoni.testa(); dismiss() }
+                Button("Chiudi") { Suoni.chiudi(); dismiss() }
                     .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent)
                 Spacer()
                 if !mia {

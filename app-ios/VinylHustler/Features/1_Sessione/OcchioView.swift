@@ -345,7 +345,7 @@ struct OcchioView: View {
                 voice.toggle()
             }
             roundButton("xmark", label: "Chiudi") {
-                Suoni.testa()
+                Suoni.chiudi()
                 if registrando { fermaREC() }
                 close()
             }
@@ -569,7 +569,7 @@ struct OcchioView: View {
                     .allowsHitTesting(lettoreAperto)
                 LettoreGrande(ascolto: ascolto, release: schedaAttuale,
                               chiudi: {
-                                  Suoni.testa()
+                                  Suoni.chiudi()
                                   chiudiLettore()
                               },
                               trascinando: { dy in trascina = max(0, dy) },
