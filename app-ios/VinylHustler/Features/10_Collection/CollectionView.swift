@@ -184,7 +184,8 @@ final class CollezioneStore {
             var nuovi = 0
             for id in mancano {
                 // V110: come i prezzi, solo con Collection a schermo (fuori lascia libera la corsia bassa a Cerca e Inventario)
-                while !aSchermo && !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
+                // V112: e dopo i prezzi: si dividevano la stessa corsia, e il Medio ci metteva il doppio ad arrivare
+                while (!aSchermo || giroPrezzi != nil) && !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
                 if Task.isCancelled { break }
                 do { paesi[id] = try await client.paese(id) ?? "" } catch { continue }
                 nuovi += 1
@@ -353,6 +354,9 @@ struct CollectionView: View {
     // V104 · lo scaffale 3D (al posto della Pila) e la sua pagina del disco in orizzontale
     @State private var scaffale = ScaffaleScena()
     @State private var paginaLarga: DiscoColl?
+    // V112 · lo scaffale è uno solo e resta sempre lo stesso: in verticale sta nel suo posto nella pagina, girando si allarga
+    @State private var postoScaffale = CGRect.zero
+    @State private var scaffaleAperto = false
     @Environment(\.verticalSizeClass) private var altezza
     private let store = CollezioneStore.shared
     private let prezzi = PrezziCerca.shared
@@ -393,12 +397,10 @@ struct CollectionView: View {
                     .id(a.id)
                     .zIndex(2)
             }
+            if scaffaleAperto { scaffaleUnico }
             if largo {
                 // V104 · telefono girato: lo scaffale prende tutto lo schermo (solo lui; il resto dell'app resta in verticale)
                 Color.black.ignoresSafeArea().zIndex(4)
-                ScaffaleColl(dischi: store.lista, valore: valore, largo: true, valuta: seller.currency, scegli: { d, _ in paginaLarga = d }, scena: scaffale)
-                    .ignoresSafeArea(edges: .bottom)
-                    .zIndex(5)
                 if let d = paginaLarga {
                     PaginaDiscoLarga(disco: d, paese: store.paesi[d.releaseID] ?? "", valore: valore(d), valuta: seller.currency, variazione: variazione(d),
                                      ascolta: { inVerticale { apriFinestraAscolto(BersaglioAscolto(releaseID: d.releaseID, titolo: d.nome, origine: CGPoint(x: 195, y: 420)), in: $ascolta) } },
@@ -436,8 +438,10 @@ struct CollectionView: View {
             }
             .presentationBackground(.clear)
         }
+        .onChange(of: scaffaleASchermo, initial: true) { _, si in if si { scaffaleAperto = true } }
         .onChange(of: puoGirare, initial: true) { _, si in Orientamento.shared.libera(si) }
         .onChange(of: largo) { _, si in if !si { paginaLarga = nil } }
+        .persistentSystemOverlays(largo ? .hidden : .automatic)     // V112: girato, la barretta di iOS copriva anno e prezzo
         // V106 · V.I.N.Y.L.: quanto vale, cerca nella collezione, indietro (rimette a posto il disco salito al centro)
         .vinyl(7, quando: "\(store.valore != nil)|\(store.letta)|\(store.mercato != nil)", fai: perVinyl)
         .task(id: visibile) {
@@ -455,6 +459,30 @@ struct CollectionView: View {
             if stampaT == nil { stampaLista() }
         }
     }
+
+    // MARK: Lo scaffale
+
+    /// V112 · Un riquadro solo, come nel Digging: prima ce n'erano due (uno in verticale, uno in orizzontale) che si passavano
+    /// la scena 3D, e dopo un giro del telefono uno dei due restava nero. Adesso non si distrugge e non si rifà mai: segue il
+    /// suo posto nella pagina, girando prende tutto lo schermo, e con la Lista o la ricerca davanti si nasconde soltanto.
+    private var scaffaleUnico: some View {
+        GeometryReader { g in
+            let tutto = g.frame(in: .global)
+            let r = largo ? tutto : postoScaffale
+            ScaffaleColl(dischi: store.lista, valore: valore, largo: largo, valuta: seller.currency,
+                         scegli: { d, da in if largo { paginaLarga = d } else { alza(d, da) } }, scena: scaffale)
+                .frame(width: max(0, r.width), height: max(0, r.height))
+                .offset(x: r.minX - tutto.minX, y: r.minY - tutto.minY)
+        }
+        .ignoresSafeArea(edges: largo ? .bottom : [])
+        .opacity(scaffaleASchermo ? 1 : 0)
+        .allowsHitTesting(scaffaleASchermo)
+        .accessibilityHidden(!scaffaleASchermo)
+        .zIndex(largo ? 5 : 1)
+    }
+
+    /// Lo scaffale si vede (la pagina è su View e non si sta cercando).
+    private var scaffaleASchermo: Bool { vistaPila && store.letta && !store.lista.isEmpty && (largo || !cercando) }
 
     // MARK: Pagina
 
@@ -479,12 +507,11 @@ struct CollectionView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 30)
                 Spacer()
             } else if vistaPila {
-                if !largo {                                      // V104: lo scaffale 3D al posto della Pila
-                    ScaffaleColl(dischi: store.lista, valore: valore, largo: false, valuta: seller.currency, scegli: { d, da in alza(d, da) }, scena: scaffale)
-                        .padding(.horizontal, 16)
-                } else {
-                    Spacer()
-                }
+                // V104: lo scaffale 3D al posto della Pila; V112: qui c'è solo il suo posto (vedi `scaffaleUnico`)
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { postoScaffale = $0 }
+                    .padding(.horizontal, 16)
             } else {
                 lista.id(giroPagina)
             }
