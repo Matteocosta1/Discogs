@@ -73,7 +73,7 @@ struct Occhio {
 
 /// Un'immagine piatta nella scena: sotto è nera, sopra la foto più o meno accesa (la luce).
 @MainActor final class Pannello {
-    static let lato: CGFloat = 100
+    nonisolated static let lato: CGFloat = 100
     let fondo = CALayer()
     private let foto = CALayer()
     private var luce: Float = -1

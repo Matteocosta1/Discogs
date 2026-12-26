@@ -144,8 +144,11 @@ struct VinileScaffale: View {
     private(set) var giu = 0.0
     var tirato: Double { min(1, giu / 260) }
 
-    @ObservationIgnored private var vp = 0.0, meta = 0.0, forza = 13.0
-    @ObservationIgnored private var vg = 0.0, dito = false
+    @ObservationIgnored private var vp = 0.0
+    @ObservationIgnored private var meta = 0.0
+    @ObservationIgnored private var forza = 13.0
+    @ObservationIgnored private var vg = 0.0
+    @ObservationIgnored private var dito = false
     @ObservationIgnored private var battito: Battito?
     @ObservationIgnored private var aOgniPasso: ((Double) -> Void)?
     @ObservationIgnored private var arrivato: (() -> Void)?
