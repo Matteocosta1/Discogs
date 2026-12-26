@@ -8,6 +8,7 @@ import SwiftUI
 /// Le voci e l'ordine sono gli stessi di prima.
 struct ConsoleView: View {
     @Environment(Seller.self) private var seller
+    @Environment(\.sezioneVisibile) private var visibile
     @Query private var discs: [Disc]
     @State private var apiUsed = 0
     @State private var info: InfoTopic?                  // V93: la «i» accanto a SETTINGS
@@ -87,8 +88,17 @@ struct ConsoleView: View {
             .sheet(item: $info) { InfoSheet(topic: $0) }
             // V96: chiusa la pagina di Discogs si rilegge l'account (se il nome è cambiato, l'app usa quello nuovo)
             .sheet(item: $web, onDismiss: { Task { await seller.refreshAccount() } }) { PaginaWebView(pagina: $0) }
-            .onReceive(timer) { _ in Task { apiUsed = await seller.apiUsedLastMinute() } }
-            .task { aiSignedIn = await Backend.shared.accessToken() != nil }
+            .onReceive(timer) { _ in
+                guard visibile else { return }          // V110: il contatore si legge solo con Settings a schermo
+                Task {
+                    let n = await seller.apiUsedLastMinute()
+                    if n != apiUsed { apiUsed = n }
+                }
+            }
+            .task {
+                let token = await Backend.shared.accessToken()
+                aiSignedIn = token != nil || Backend.shared.haAccesso       // V110: senza rete l'accesso c'è ancora
+            }
             .onAppear {
                 stampaDa = Date()
                 stampaFinita = false

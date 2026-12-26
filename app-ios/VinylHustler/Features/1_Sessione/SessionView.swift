@@ -78,7 +78,7 @@ struct SessionView: View {
             }
             .task {
                 let token = await Backend.shared.accessToken()
-                aiReady = !Backend.shared.isConfigured || token != nil
+                aiReady = !Backend.shared.isConfigured || token != nil || Backend.shared.haAccesso     // V110: anche senza rete
             }
             // V102: il riquadro di conferma dell'app (uguale ovunque e su ogni iOS)
             .conferma("Eliminare il contenitore «\(removing ?? "")»?", messaggio: "I dischi già fotografati tengono il loro posto.",

@@ -60,17 +60,29 @@ struct PrezzoCerca: Codable, Hashable {
 final class PrezziCerca {
     static let shared = PrezziCerca()
     private(set) var prezzi: [Int: PrezzoCerca] = [:]
-    private var inCorso: Set<Int> = []
+    @ObservationIgnored private var inCorso: Set<Int> = []
+    /// V110: quando è stato letto ogni prezzo. Dopo 6 ore si rilegge (i dati di Discogs non possono essere più vecchi):
+    /// prima, con l'app sempre aperta, restava quello della prima volta.
+    @ObservationIgnored private var letto: [Int: Date] = [:]
+    private static let durata: TimeInterval = 6 * 3600
+
+    /// V110 · Cambiata la valuta: i prezzi letti prima non valgono più.
+    func svuota() {
+        prezzi = [:]
+        letto = [:]
+    }
 
     func prezzo(_ id: Int) -> PrezzoCerca? { prezzi[id] }
 
     /// Legge (una volta) il prezzo di una stampa.
     /// `bassa`: i prezzi della lista passano dopo ricerca, scheda e tracce; se la riga sparisce prima, non si chiede.
     func carica(_ id: Int, client: DiscogsClient, valuta: String, bassa: Bool = true) async {
-        guard prezzi[id] == nil, !inCorso.contains(id) else { return }
+        if prezzi[id] != nil, let q = letto[id], Date().timeIntervalSince(q) < Self.durata { return }
+        guard !inCorso.contains(id) else { return }
         inCorso.insert(id)
         defer { inCorso.remove(id) }
         if let s = try? await client.stats(id, currency: valuta, bassa: bassa) {
+            letto[id] = Date()
             prezzi[id] = PrezzoCerca(da: s.lowestPrice?.value, inVendita: s.numForSale ?? 0, valuta: s.lowestPrice?.currency ?? valuta)
         }
     }
@@ -79,6 +91,7 @@ final class PrezziCerca {
     func rileggi(_ id: Int, client: DiscogsClient, valuta: String) async -> PrezzoCerca? {
         if let s = try? await client.stats(id, currency: valuta, bassa: true) {
             let p = PrezzoCerca(da: s.lowestPrice?.value, inVendita: s.numForSale ?? 0, valuta: s.lowestPrice?.currency ?? valuta)
+            letto[id] = Date()
             prezzi[id] = p
             return p
         }
@@ -176,6 +189,7 @@ struct CercaView: View {
     @State private var stampando = false
     @State private var stampaInAttesa = false
     @State private var cercatoPer: String?              // V106: il testo dell'ultima ricerca arrivata (per V.I.N.Y.L.)
+    @State private var giro = 0                         // V110: quale ricerca è in corso (una risposta vecchia non si mischia)
     private let carrello = Carrello.shared
     private let prezzi = PrezziCerca.shared
 
@@ -226,7 +240,7 @@ struct CercaView: View {
                                   },
                                   carrello: { mettiNelCarrello(v) })
                             .onTapGesture { Suoni.tocco(); scheda = v }
-                            .task { await prezzi.carica(v.id, client: seller.client, valuta: seller.currency) }
+                            .task(id: seller.currency) { await prezzi.carica(v.id, client: seller.client, valuta: seller.currency) }
                             .onAppear { if v.id == voci.last?.id { Task { await altre() } } }
                             .stampa(stampaT, ritardo: ritardoStampa(i), durata: 0.45)
                     }
@@ -386,14 +400,16 @@ struct CercaView: View {
     }
 
     private func cerca(daCapo: Bool) async {
-        if daCapo { pagina = 1 }
+        if daCapo { pagina = 1; giro += 1 }
+        let mio = giro
         let suona = conTesto && daCapo              // V85: niente suono mentre si scrive; resta solo quello d'errore
         carico = true
         errore = nil
-        defer { carico = false }
+        defer { if mio == giro { carico = false } }
         do {
             let r = try await seller.client.cercaCatalogo(filtri.parametri(testo), pagina: pagina)
-            if Task.isCancelled { return }
+            if Task.isCancelled || mio != giro { return }      // V110: intanto è cambiata la ricerca (prima la pagina dopo di
+                                                                 // quella vecchia finiva in coda a quella nuova)
             let nuove = Self.unaPerAlbum(r.results.map(VoceCerca.init), gia: daCapo ? [] : voci)
             if daCapo { voci = nuove; cercaT = Date(); cercatoPer = testo } else { voci += nuove }
             if stampaInAttesa && !voci.isEmpty { stampaInAttesa = false; stampaLista() }   // V89: la prima apertura, appena arrivano
@@ -404,7 +420,8 @@ struct CercaView: View {
                 for v in voci { await prezzi.carica(v.id, client: seller.client, valuta: seller.currency) }
             }
         } catch {
-            if error.isCancellation { return }
+            if error.isCancellation || mio != giro { return }
+            if !daCapo { pagina -= 1 }                          // V110: la pagina non è arrivata: scorrendo si richiede quella
             if suona { Suoni.errore() }
             errore = error.localizedDescription
         }
@@ -477,7 +494,7 @@ struct RigaCerca: View {
     var body: some View {
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 12) {
-            AsyncImage(url: voce.miniatura) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+            ImmagineRete(url: voce.miniatura) { Theme.panelHigh }
                 .frame(width: 56, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {

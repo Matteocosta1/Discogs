@@ -109,8 +109,9 @@ final class Disc {
 
 /// Cartelle dell'app.
 enum AppFolders {
-    static var photos: URL { folder("Foto") }
-    static var covers: URL { folder("Copertine", in: .cachesDirectory) }
+    // V110: create una volta sola (prima a ogni lettura si ricontrollava la cartella sul disco)
+    static let photos: URL = folder("Foto")
+    static let covers: URL = folder("Copertine", in: .cachesDirectory)
 
     private static func folder(_ name: String, in dir: FileManager.SearchPathDirectory = .documentDirectory) -> URL {
         let url = FileManager.default.urls(for: dir, in: .userDomainMask)[0].appendingPathComponent(name)

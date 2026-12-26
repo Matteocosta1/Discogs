@@ -484,7 +484,7 @@ struct CartaDisco: View {
             Text(m.tipo == "parere" ? "PARERE SUL PREZZO" + (d.stato == "bozza" ? " · BOZZA" : "") : "ANNUNCIO SU DISCOGS")
                 .font(Theme.mono(9, .bold)).tracking(1.5).foregroundStyle(Theme.glow)
             HStack(spacing: 10) {
-                AsyncImage(url: (dati?.copertina ?? d.copertina).flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                ImmagineRete(url: (dati?.copertina ?? d.copertina).flatMap(URL.init(string:))) { Theme.panelHigh }
                     .copertina(48)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(d.titolo).font(.system(size: 14, weight: .semibold)).lineLimit(1)
@@ -623,7 +623,7 @@ struct SceltaDisco: View {
     private func rigaDisco(_ d: Disc) -> some View {
         Button { Suoni.tocco(); scelto = d } label: {
             HStack(spacing: 12) {
-                AsyncImage(url: d.coverURL) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                ImmagineRete(url: d.coverURL) { Theme.panelHigh }
                     .copertina(40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(d.releaseTitle).font(.system(size: 14, weight: .semibold)).lineLimit(1)

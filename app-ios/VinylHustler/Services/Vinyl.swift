@@ -54,12 +54,12 @@ final class Vinyl {
     private(set) var richiesta: Richiesta?
 
     static let proposte = ["Dov’è London Calling", "Ordini da spedire", "Digging Aux 88", "Quanto vale la mia collezione", "Messaggi non letti"]
-    private static let nomi = ["Foto", "Bozze", "Inventario", "Ordini", "Cerca", "Chat", "Settings", "Collection"]
+    private static let nomi = ["Foto", "Bozze", "Inventario", "Ordini", "Cerca", "Chat", "Settings", "Collection", "Page"]
     /// Le sezioni che ci sono nell'app (con il nome che usa il server).
     private static let sezioniServer: [String: Int] = ["foto": 0, "bozze": 1, "inventario": 2, "ordini": 3, "cerca": 4,
-                                                       "chat": 5, "settings": 6, "collection": 7]
-    private static let sezioniQui = ["foto", "bozze", "inventario", "ordini", "cerca", "chat", "settings", "collection"]
-    /// Le azioni che questa versione dell'app sa fare (Negozi, Orecchio, BPM e Pagina arriveranno con le loro sezioni).
+                                                       "chat": 5, "settings": 6, "collection": 7, "pagina": 8]     // V110: Page
+    private static let sezioniQui = ["foto", "bozze", "inventario", "ordini", "cerca", "chat", "settings", "collection", "pagina"]
+    /// Le azioni che questa versione dell'app sa fare (Negozi, Orecchio e BPM arriveranno con le loro sezioni).
     private static let azioniQui = ["apri", "indietro", "chiudi", "scatta", "registra", "ferma", "quante_bozze", "dove",
                                     "quanti_in_vendita", "cerca_inventario", "da_spedire", "incassato", "carrello", "digging",
                                     "valore_collezione", "cerca_collezione", "cerca", "scrivi_a", "non_letti",
@@ -344,10 +344,11 @@ final class Vinyl {
         // Chat
         if let m = Self.trova(f, #"^(?:scrivi|manda un messaggio|apri la chat)\s+(?:a|con)\s+(.+)$"#) { return A("scrivi_a", O(m[1])) }
         if Self.c(f, #"(messaggi )?non lett"#) { return A("non_letti") }
-        // le sezioni (Negozi, Orecchio, BPM e Pagina non ci sono ancora nell'app)
+        // le sezioni (Negozi, Orecchio e BPM non ci sono ancora nell'app)
         let sezioni: [(String, String)] = [
             ("bozze", #"bozz"#), ("inventario", #"(inventario|magazzino|in vendita)"#), ("ordini", #"(ordin|spedi|incass)"#),
             ("collection", #"(collezion|collection)"#), ("chat", #"(chat|messagg)"#), ("settings", #"(impostazion|settings|piano|abbonament)"#),
+            ("pagina", #"\b(page|profilo|mia pagina)\b"#),
             ("foto", #"(foto|fotocamera|scatt|riconosc)"#), ("cerca", #"(cerca|ricerca)"#),
         ]
         if let s = sezioni.first(where: { Self.c(f, $0.1) }) { return A("apri", sezione: s.0) }

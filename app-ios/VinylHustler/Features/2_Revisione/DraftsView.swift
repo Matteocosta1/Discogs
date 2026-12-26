@@ -265,10 +265,10 @@ struct DraftsView: View {
     private func loadDrafts(stampa: Bool = true) async {
         loading = true
         defer { loading = false; letto = true }
-        if let all = try? await seller.syncInventory(discs: discs) {
-            drafts = all.filter { $0.status == "Draft" }
-        }
+        if let lette = try? await seller.leggiBozze(discs: discs) { drafts = lette.filter { $0.status == "Draft" } }
         if stampa { stampaLista() }
+        let tutti = discs
+        Task { await seller.allineaSeServe(discs: tutti) }
     }
 }
 
@@ -290,7 +290,7 @@ struct DraftRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: listing.release.thumbnail.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+            ImmagineRete(url: listing.release.thumbnail.flatMap(URL.init(string:))) { Theme.panelHigh }
                 .copertina(50)                          // V81: a colori, quadrata come in Cerca, senza contorno
                 .shadow(color: Theme.glow.opacity(lit ? 0.7 : 0), radius: 8)
             // V79: niente più «Bozza»/«Online»: in alto titolo e prezzo, sotto prima la condizione e poi

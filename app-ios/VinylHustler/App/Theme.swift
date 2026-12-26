@@ -84,10 +84,11 @@ struct HUDLabel: View {
 struct VinylMark: View {
     var size: CGFloat = 120
     var spinning = false
+    @Environment(\.sezioneVisibile) private var visibile      // V110: con un'altra sezione davanti non gira (batteria)
 
     var body: some View {
         ZStack {
-            TimelineView(.animation(minimumInterval: 1.0 / 120, paused: !spinning)) { t in
+            TimelineView(.animation(minimumInterval: 1.0 / 120, paused: !spinning || !visibile)) { t in
                 disc.rotationEffect(.degrees(spinning ? t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 5) / 5 * 360 : 0))
             }
             Circle()
@@ -290,9 +291,10 @@ extension View {
 struct Pulsa<Content: View>: View {
     var periodo: Double = 1.8
     @ViewBuilder var content: (Double) -> Content
+    @Environment(\.sezioneVisibile) private var visibile      // V110: come sopra
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 120)) { t in
+        TimelineView(.animation(minimumInterval: 1.0 / 120, paused: !visibile)) { t in
             let x = t.date.timeIntervalSinceReferenceDate / periodo
             content((1 - cos(x * 2 * .pi)) / 2)
         }

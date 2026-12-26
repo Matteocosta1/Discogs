@@ -93,7 +93,7 @@ struct SchedaCerca: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 14) {
-                        AsyncImage(url: copertina) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                        ImmagineRete(url: copertina) { Theme.panelHigh }
                             .frame(width: 112, height: 112)
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
@@ -280,8 +280,10 @@ struct SchedaCerca: View {
         copieColl = []
         Task { await leggiColl() }
         async let p: Void = prezzi.carica(id, client: seller.client, valuta: seller.currency, bassa: false)
-        release = await seller.scheda(id)
+        let letta = await seller.scheda(id)
+        if !Task.isCancelled { release = letta }        // V110: se intanto è stata scelta un'altra stampa, vale quella
         await p
+        if Task.isCancelled { return }
         if versioni.isEmpty, let m = release?.masterId ?? voce.masterID, m > 0,
            let v = try? await seller.client.masterVersions(m) {
             versioni = v
@@ -813,9 +815,18 @@ struct ScavaView: View {
         guard pos >= voci.count - 3, !rifornisco, let s = sorgente, !s.finita else { return }
         rifornisco = true
         defer { rifornisco = false }
-        let nuove = await s.altre(dopo: voci)
-        if nuove.isEmpty && !s.finita { fermo = true }
-        voci += nuove
+        // V110: la pagina dopo si legge fino in fondo anche se intanto si gira la ruota (prima ogni disco che passava annullava la
+        // richiesta e la rifaceva da capo)
+        while pos >= voci.count - 3, !s.finita {
+            let gia = voci
+            let nuove = await Task { await s.altre(dopo: gia) }.value
+            if nuove.isEmpty {
+                if !s.finita { fermo = true }
+                return
+            }
+            fermo = false
+            voci += nuove
+        }
     }
 
     /// La copertina grande di una scheda letta (dalla pagina artista/etichetta arrivano solo quelle piccole).

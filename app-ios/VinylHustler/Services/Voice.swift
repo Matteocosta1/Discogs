@@ -231,7 +231,7 @@ final class Voice {
         // frase condivisa: arriva tutta, la si salva e la si suona
         if !mime.contains("pcm") {
             var data = Data()
-            do { for try await b in bytes { data.append(b) } } catch { return nil }
+            do { for try await p in Self.pezzi(bytes, misura: 16_384) { data.append(p) } } catch { return nil }
             guard !data.isEmpty else { return nil }
             try? data.write(to: cacheURL(text, ext: mime.contains("wav") ? "wav" : "mp3"))
             return await playAndWait(data, turn: mine)
@@ -258,23 +258,54 @@ final class Voice {
             pending.removeFirst(even)
             if startedAt == nil { node.play(); startedAt = Date() }
         }
+        var intera = true
         do {
-            for try await byte in bytes {
+            for try await pezzo in Self.pezzi(bytes, misura: chunk) {
                 if mine != turn { node.stop(); return true }   // è arrivata un'altra frase: questa si ferma
-                pending.append(byte)
+                pending.append(pezzo)
                 if pending.count >= chunk { flush() }
             }
         } catch {
+            intera = false
             if startedAt == nil { return nil }
         }
+        if mine != turn { return true }                         // V110: l'altra frase è arrivata proprio alla fine
         flush()
         guard let startedAt else { return nil }
-        try? Self.wav(all).write(to: cacheURL(text, ext: "wav"))
+        // V110: si ricorda solo una frase arrivata intera (prima, se cadeva la rete a metà, restava salvata tronca)
+        if intera, !Task.isCancelled { try? Self.wav(all).write(to: cacheURL(text, ext: "wav")) }
         // aspetta che finisca di parlare prima del pezzo dopo
         let total = Double(all.count / 2) / Self.sampleRate
         let left = total - Date().timeIntervalSince(startedAt)
         if left > 0 { try? await Task.sleep(for: .seconds(left + 0.05)) }
         return true
+    }
+
+    /// V110 · I byte del server a pezzi, raccolti fuori dal filo principale (prima passavano di lì uno per uno: decine di
+    /// migliaia al secondo, e mentre la voce arrivava l'app scattava).
+    nonisolated private static func pezzi(_ bytes: URLSession.AsyncBytes, misura: Int) -> AsyncThrowingStream<Data, Error> {
+        AsyncThrowingStream { c in
+            let lavoro = Task.detached(priority: .userInitiated) {
+                var p = Data()
+                p.reserveCapacity(misura)
+                do {
+                    for try await b in bytes {
+                        p.append(b)
+                        if p.count >= misura {
+                            c.yield(p)
+                            p = Data()
+                            p.reserveCapacity(misura)
+                        }
+                    }
+                    if !p.isEmpty { c.yield(p) }
+                    c.finish()
+                } catch {
+                    if !p.isEmpty { c.yield(p) }
+                    c.finish(throwing: error)
+                }
+            }
+            c.onTermination = { _ in lavoro.cancel() }
+        }
     }
 
     /// PCM 16 bit little-endian -> buffer float, in coda al lettore.

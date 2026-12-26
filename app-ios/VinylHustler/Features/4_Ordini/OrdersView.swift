@@ -49,7 +49,10 @@ struct OrdersView: View {
         return StatoPagamento(o.status) == .inPreparazione ? max(locale, 2) : locale
     }
     private var open: [Order] { orders.filter { !OrderStyle.closed($0.status) && (step($0) < 3 || inUscita.contains($0.id)) } }
-    private var closed: [Order] { orders.filter { !open.map(\.id).contains($0.id) } }
+    private var closed: [Order] {
+        let aperti = Set(open.map(\.id))               // V110: contati una volta (prima si rifacevano per ogni ordine)
+        return orders.filter { !aperti.contains($0.id) }
+    }
 
     private func setStep(_ o: Order, _ v: Int) {
         steps[o.id] = v
@@ -139,7 +142,7 @@ struct OrdersView: View {
             .refreshable { await Task { await load() }.value }   // Task a parte: il gesto non la interrompe
             .overlay { if loading && orders.isEmpty { ProgressView("Leggo gli ordini…").tint(Theme.accent) } }
             .task(id: visibile) { guard visibile else { return }; await Task { await load() }.value; await OrderWatcher.requestPermission() }
-            .onReceive(timer) { _ in Task { await load() } }
+            .onReceive(timer) { _ in Task { await load(daSolo: true) } }
             .vinyl(3, quando: checkedAt, fai: perVinyl)     // V106 · V.I.N.Y.L.: da spedire, incassato
             .sheet(item: $detail) { o in
                 OrderDetail(order: o, box: box(for: o))
@@ -173,7 +176,7 @@ struct OrdersView: View {
     private func closedRow(_ o: Order) -> some View {
         let style = OrderStyle(step(o) >= 3 && !OrderStyle.closed(o.status) ? "Shipped" : o.status)
         return HStack(spacing: 12) {
-            AsyncImage(url: o.items.first?.release.thumbnail.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+            ImmagineRete(url: o.items.first?.release.thumbnail.flatMap(URL.init(string:))) { Theme.panelHigh }
                 .copertina(36).opacity(0.8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(o.items.first?.release.description ?? "Ordine \(o.id)")
@@ -345,12 +348,14 @@ struct OrdersView: View {
     /// Una lettura per volta: se ne arriva un'altra mentre legge, si rilegge una volta alla fine.
     @State private var rileggi = false
 
-    private func load() async {
+    /// `daSolo`: il controllo ogni 3 minuti. V110: se non riesce (niente rete) non apre un riquadro d'errore, magari sopra
+    /// un'altra sezione: riprova al giro dopo.
+    private func load(daSolo: Bool = false) async {
         guard !loading else { rileggi = true; return }
         loading = true
         defer {
             loading = false
-            if rileggi { rileggi = false; Task { await load() } }
+            if rileggi { rileggi = false; Task { await load(daSolo: true) } }
         }
         do {
             let page = try await seller.client.orders()
@@ -368,7 +373,7 @@ struct OrdersView: View {
             await leggiMessaggi(page.orders)
         } catch {
             // lettura interrotta (cambio scheda, nuovo aggiornamento): non è un errore da mostrare
-            if error.isCancellation { return }
+            if error.isCancellation || daSolo { return }
             self.error = error.localizedDescription
         }
     }
@@ -523,7 +528,7 @@ struct OpenOrderCard: View {
                     }
                     // il disco: copertina, titolo e artista su due righe, il prezzo
                     HStack(alignment: .top, spacing: 14) {
-                        AsyncImage(url: order.items.first?.release.thumbnail.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                        ImmagineRete(url: order.items.first?.release.thumbnail.flatMap(URL.init(string:))) { Theme.panelHigh }
                             .copertina(72)
                             .shadow(color: .black.opacity(0.45), radius: 8, y: 6)
                         VStack(alignment: .leading, spacing: 2) {
@@ -734,7 +739,7 @@ private struct OrderDetail: View {
                 Section("DISCHI") {
                     ForEach(order.items, id: \.id) { item in
                         HStack(spacing: 12) {
-                            AsyncImage(url: item.release.thumbnail.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                            ImmagineRete(url: item.release.thumbnail.flatMap(URL.init(string:))) { Theme.panelHigh }
                                 .copertina(44)
                             Text(item.release.description ?? "Release \(item.release.id)").font(.system(size: 15))
                             Spacer()

@@ -70,6 +70,7 @@ final class CollezioneStore {
     /// Il prezzo più basso visto, un punto al giorno per stampa (per la variazione degli ultimi 30 giorni).
     private var storia: [Int: [[Double]]] = [:]
     private var giroPaesi: Task<Void, Never>?
+    @ObservationIgnored private var attesaStoria: Task<Void, Never>?
     // V96 · il mercato di oggi (per Min · Medio · Max): i prezzi più bassi in vendita, letti in sottofondo
     private var giroPrezzi: Task<Void, Never>?
     private var idsPrezzi: Set<Int> = []
@@ -88,7 +89,7 @@ final class CollezioneStore {
     }
 
     /// Le copie che passano i filtri, dalla più recente aggiunta.
-    var lista: [DiscoColl] { dischi.filter { passa($0, filtri) } }
+    var lista: [DiscoColl] { filtri.attivi == 0 ? dischi : dischi.filter { passa($0, filtri) } }
 
     func passa(_ d: DiscoColl, _ f: FiltriColl) -> Bool {
         func ok(_ scelto: String, _ valore: String) -> Bool { scelto.isEmpty || scelto == valore }
@@ -114,8 +115,10 @@ final class CollezioneStore {
             async let v = c.valoreCollezione(u)
             let nomi = Dictionary((try await cartelle).map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
             let campoCondizione = (try? await campi)?.first { $0.name == "Media Condition" }?.id
-            dischi = (try await voci).map { Self.disco($0, cartelle: nomi, campoCondizione: campoCondizione) }
-            if let v = try? await v {
+            let lette = try await voci
+            guard seller.username == u else { return }         // V110: intanto è cambiato l'account: questi dischi non sono suoi
+            dischi = lette.map { Self.disco($0, cartelle: nomi, campoCondizione: campoCondizione) }
+            if let v = try? await v, seller.username == u {
                 valore = ValoreColl(minimo: Self.soldi(v.minimum), medio: Self.soldi(v.median), massimo: Self.soldi(v.maximum))
             }
             letta = true
@@ -180,6 +183,8 @@ final class CollezioneStore {
         giroPaesi = Task { @MainActor in
             var nuovi = 0
             for id in mancano {
+                // V110: come i prezzi, solo con Collection a schermo (fuori lascia libera la corsia bassa a Cerca e Inventario)
+                while !aSchermo && !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
                 if Task.isCancelled { break }
                 do { paesi[id] = try await client.paese(id) ?? "" } catch { continue }
                 nuovi += 1
@@ -221,7 +226,32 @@ final class CollezioneStore {
     var stampe: Int { Set(dischi.map(\.releaseID)).count }
 
     private func salvaPaesi() {
-        if let d = try? JSONEncoder().encode(paesi) { UserDefaults.standard.set(d, forKey: Self.chiavePaesi) }
+        let tutti = paesi, chiave = Self.chiavePaesi
+        Task.detached(priority: .utility) {
+            if let d = try? JSONEncoder().encode(tutti) { UserDefaults.standard.set(d, forKey: chiave) }
+        }
+    }
+
+    /// V110 · Un altro account Discogs (o nessuno): via i dischi e il valore di quello di prima.
+    func svuota() {
+        giroPaesi?.cancel(); giroPaesi = nil
+        giroPrezzi?.cancel(); giroPrezzi = nil
+        dischi = []
+        valore = nil
+        letta = false
+        errore = nil
+        filtri = FiltriColl()
+        idsPrezzi = []
+        mercatoLetto = false
+    }
+
+    /// V110 · Cambiata la valuta in Settings: i prezzi si rileggono, e la variazione riparte (euro e dollari non si confrontano).
+    func valutaCambiata() {
+        giroPrezzi?.cancel(); giroPrezzi = nil
+        idsPrezzi = []
+        mercatoLetto = false
+        storia = [:]
+        salvaStoria()
     }
 
     /// Il prezzo letto oggi: un punto al giorno (si tengono gli ultimi 45).
@@ -229,12 +259,28 @@ final class CollezioneStore {
         let oggi = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
         var punti = storia[releaseID] ?? []
         if let ultimo = punti.last, ultimo.first == oggi {
+            if ultimo.last == v { return }                     // V110: lo stesso prezzo di prima: niente da scrivere
             punti[punti.count - 1] = [oggi, v]
         } else {
             punti.append([oggi, v])
         }
         storia[releaseID] = Array(punti.suffix(45))
-        if let d = try? JSONEncoder().encode(storia) { UserDefaults.standard.set(d, forKey: Self.chiaveStoria) }
+        salvaStoria()
+    }
+
+    /// V110 · Si salva una volta sola quando i prezzi smettono di arrivare per 2 secondi, e fuori dal filo principale: prima
+    /// tutta la storia (45 punti per ogni disco) si riscriveva a ogni prezzo, e la lista scattava mentre scorreva.
+    private func salvaStoria() {
+        attesaStoria?.cancel()
+        let chiave = Self.chiaveStoria
+        attesaStoria = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            let tutta = storia
+            Task.detached(priority: .utility) {
+                if let d = try? JSONEncoder().encode(tutta) { UserDefaults.standard.set(d, forKey: chiave) }
+            }
+        }
     }
 
     /// La variazione rispetto al punto più vecchio degli ultimi 30 giorni (almeno di ieri); nil se non c'è ancora.
@@ -333,7 +379,7 @@ struct CollectionView: View {
             if let a = alzato {
                 let d = a.disco
                 DiscoFuori(copertina: d.copertina ?? d.miniatura, titolo: d.titolo, artista: d.artista, etichetta: d.etichetta,
-                           prezzo: valore(d).map { soldiIT($0, "EUR") } ?? "…", variazione: variazione(d),
+                           prezzo: valore(d).map { soldiIT($0, seller.currency) } ?? "…", variazione: variazione(d),
                            disco: [("Etichetta", d.etichetta), ("Uscita", d.annoTesto), ("Formato", d.formato), ("Genere", d.genere), ("Cartella", d.cartella)],
                            stampa: [("Etichetta", d.etichetta), ("Paese", store.paesi[d.releaseID] ?? ""), ("Uscita", d.annoTesto), ("Formato", d.formato), ("Stile", d.stile), ("Condizione", d.condizione)],
                            tasti: [TastoFuori(nome: "Ascolta") { punto in
@@ -350,11 +396,11 @@ struct CollectionView: View {
             if largo {
                 // V104 · telefono girato: lo scaffale prende tutto lo schermo (solo lui; il resto dell'app resta in verticale)
                 Color.black.ignoresSafeArea().zIndex(4)
-                ScaffaleColl(dischi: store.lista, valore: valore, largo: true, scegli: { d, _ in paginaLarga = d }, scena: scaffale)
+                ScaffaleColl(dischi: store.lista, valore: valore, largo: true, valuta: seller.currency, scegli: { d, _ in paginaLarga = d }, scena: scaffale)
                     .ignoresSafeArea(edges: .bottom)
                     .zIndex(5)
                 if let d = paginaLarga {
-                    PaginaDiscoLarga(disco: d, paese: store.paesi[d.releaseID] ?? "", valore: valore(d), variazione: variazione(d),
+                    PaginaDiscoLarga(disco: d, paese: store.paesi[d.releaseID] ?? "", valore: valore(d), valuta: seller.currency, variazione: variazione(d),
                                      ascolta: { inVerticale { apriFinestraAscolto(BersaglioAscolto(releaseID: d.releaseID, titolo: d.nome, origine: CGPoint(x: 195, y: 420)), in: $ascolta) } },
                                      forSale: { inVerticale { copie = d } },
                                      condividi: { inVerticale { condividi = d } },
@@ -434,7 +480,7 @@ struct CollectionView: View {
                 Spacer()
             } else if vistaPila {
                 if !largo {                                      // V104: lo scaffale 3D al posto della Pila
-                    ScaffaleColl(dischi: store.lista, valore: valore, largo: false, scegli: { d, da in alza(d, da) }, scena: scaffale)
+                    ScaffaleColl(dischi: store.lista, valore: valore, largo: false, valuta: seller.currency, scegli: { d, da in alza(d, da) }, scena: scaffale)
                         .padding(.horizontal, 16)
                 } else {
                     Spacer()
@@ -571,7 +617,7 @@ struct CollectionView: View {
                     RigaColl(disco: d, valore: valore(d), variazione: variazione(d)?.percento,
                              prezzo: prezzi.prezzo(d.releaseID), info: InfoDischi.shared.info(di: d.releaseID),
                              nascosta: alzato?.disco.id == d.id, prima: i == 0) { cover in alza(d, cover) }
-                        .task(id: d.releaseID) {
+                        .task(id: "\(d.releaseID)|\(seller.currency)") {
                             await prezzi.carica(d.releaseID, client: seller.client, valuta: seller.currency)
                             if let v = prezzi.prezzo(d.releaseID)?.da { store.segnaPrezzo(d.releaseID, v) }
                             await InfoDischi.shared.carica(d.releaseID, client: seller.client)
@@ -609,7 +655,7 @@ struct CollectionView: View {
                             RigaColl(disco: d, valore: valore(d), variazione: variazione(d)?.percento,
                                      prezzo: prezzi.prezzo(d.releaseID), info: InfoDischi.shared.info(di: d.releaseID),
                                      nascosta: alzato?.disco.id == d.id, prima: i == 0) { cover in alza(d, cover) }
-                                .task(id: d.releaseID) {
+                                .task(id: "\(d.releaseID)|\(seller.currency)") {
                                     await prezzi.carica(d.releaseID, client: seller.client, valuta: seller.currency)
                                     await InfoDischi.shared.carica(d.releaseID, client: seller.client)
                                 }
@@ -628,7 +674,7 @@ struct CollectionView: View {
                         ForEach(Array(catalogo.enumerated()), id: \.element.id) { i, r in
                             RigaCatalogoColl(risultato: r, prezzo: prezzi.prezzo(r.id), prima: i == 0, nella: nellaCollezione.contains(r.id),
                                              lavoro: aggiungo.contains(r.id)) { Task { await aggiungi(r) } }
-                                .task { await prezzi.carica(r.id, client: seller.client, valuta: seller.currency) }
+                                .task(id: seller.currency) { await prezzi.carica(r.id, client: seller.client, valuta: seller.currency) }
                         }
                     }
                 }
@@ -778,7 +824,7 @@ struct RigaColl: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: disco.miniatura ?? disco.copertina) { im in im.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+            ImmagineRete(url: disco.miniatura ?? disco.copertina) { Theme.panelHigh }
                 .copertina(56)
                 .opacity(nascosta ? 0 : 1)
             VStack(alignment: .leading, spacing: 2) {
@@ -788,7 +834,7 @@ struct RigaColl: View {
             }
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 6) {
-                Text(valore.map { soldiIT($0, "EUR") } ?? "…")
+                Text(valore.map { soldiIT($0, prezzo?.valuta ?? "EUR") } ?? "…")
                     .font(.system(size: 15, weight: .bold)).monospacedDigit()
                     .foregroundStyle(valore == nil ? Theme.muted : Theme.text)
                     .lineLimit(1).fixedSize()
@@ -824,7 +870,7 @@ struct RigaCatalogoColl: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: URL(string: risultato.thumb ?? risultato.coverImage ?? "")) { im in im.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+            ImmagineRete(url: URL(string: risultato.thumb ?? risultato.coverImage ?? "")) { Theme.panelHigh }
                 .copertina(56)
             VStack(alignment: .leading, spacing: 4) {
                 Text(risultato.title.replacingOccurrences(of: " - ", with: " – "))
@@ -1054,7 +1100,7 @@ struct ScenaPila: View, Animatable {
                 .position(x: W / 2, y: stH - 6 + 3)
             ForEach(fila, id: \.i) { p in
                 let d = dischi[p.i]
-                AsyncImage(url: d.copertina ?? d.miniatura) { im in im.resizable().scaledToFill() } placeholder: { Theme.panel }
+                ImmagineRete(url: d.copertina ?? d.miniatura, px: 750) { Theme.panel }
                     .frame(width: H, height: H)
                     .overlay(Color.black.opacity(p.ombra))
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
@@ -1107,7 +1153,7 @@ struct DiscoAlzato: View {
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture { giu() }
-                AsyncImage(url: disco.copertina ?? disco.miniatura) { im in im.resizable().scaledToFill() } placeholder: { Theme.panel }
+                ImmagineRete(url: disco.copertina ?? disco.miniatura, px: 750) { Theme.panel }
                     .frame(width: su ? cz : da.width, height: su ? cz : da.height)
                     .clipShape(RoundedRectangle(cornerRadius: su ? 2 : 6, style: .continuous))
                     .overlay(LinearGradient(colors: [Color.white.opacity(0.14), .clear], startPoint: .topLeading, endPoint: .center).allowsHitTesting(false))
@@ -1314,6 +1360,7 @@ struct FinestraFiltriColl: View {
 
     private enum Fase { case apre(Date), aperta, chiude(Date) }
     @State private var fase: Fase = .apre(Date())
+    @State private var voci = VociFiltriColl()
     private let store = CollezioneStore.shared
 
     private var animando: Bool { if case .aperta = fase { return false }; return true }
@@ -1327,18 +1374,22 @@ struct FinestraFiltriColl: View {
     }
 
     var body: some View {
-        GeometryReader { g in
+        // V110: le voci dei gruppi e il conto si calcolano una volta, non a ogni fotogramma dell'apertura
+        let conto = store.quanti(filtri)
+        return GeometryReader { g in
             TimelineView(.animation(minimumInterval: 1.0 / 120, paused: !animando)) { ctx in
                 let k = avanzamento(ctx.date)
                 ZStack {
                     Color.black.opacity(0.6 * min(1, k * 1.6))
                         .contentShape(Rectangle())
                         .onTapGesture { avviaChiusura() }
-                    finestra(k: k, schermo: g.size)
+                    finestra(k: k, schermo: g.size, conto: conto)
                 }
             }
         }
         .ignoresSafeArea()
+        .onAppear { voci = VociFiltriColl(store) }
+        .onChange(of: store.paesiNoti) { _, _ in voci = VociFiltriColl(store) }
         .task {
             Suoni.chatCarica()
             try? await Task.sleep(for: .milliseconds(640))
@@ -1359,14 +1410,14 @@ struct FinestraFiltriColl: View {
 
     private func visibile(_ k: Double, _ i: Int) -> Double { min(1, max(0, (k - 0.55 - Double(min(i, 4)) * 0.05) / 0.2)) }
 
-    @ViewBuilder private func finestra(k: Double, schermo: CGSize) -> some View {
+    @ViewBuilder private func finestra(k: Double, schermo: CGSize, conto: Int) -> some View {
         let w = max(10, schermo.width - 28)
         let h = min(schermo.height * 0.8, 640)
         let a = morbido(k / 0.42), b = morbido((k - 0.38) / 0.62)
         let centro = CGPoint(x: schermo.width / 2, y: schermo.height / 2)
         let dx = (origine.x - centro.x) * CGFloat(1 - a), dy = (origine.y - centro.y) * CGFloat(1 - a)
         ZStack {
-            contenuto(k: k)
+            contenuto(k: k, conto: conto)
                 .frame(width: w, height: h)
                 .background(Color(red: 6 / 255, green: 12 / 255, blue: 8 / 255).opacity(0.97))
                 .overlay { RigheScansione() }
@@ -1383,20 +1434,8 @@ struct FinestraFiltriColl: View {
         .offset(x: dx, y: dy)
     }
 
-    private func valori(_ f: (DiscoColl) -> String) -> [(String, String)] {
-        Array(Set(store.dischi.map(f)).filter { !$0.isEmpty })
-            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-            .map { ($0, $0) }
-    }
-
-    private func contenuto(k: Double) -> some View {
-        let conto = store.quanti(filtri)
-        let anni = Array(Set(store.dischi.compactMap(\.anno))).sorted(by: >).map { (String($0), String($0)) }
-        let gradi = Grade.allCases.map(\.rawValue).filter { g in store.dischi.contains { $0.condizione == g } }.map { ($0, $0) }
-        let paesi = Array(Set(store.dischi.compactMap { store.paesi[$0.releaseID] }).filter { !$0.isEmpty })
-            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.map { ($0, $0) }
-        let titoloPaese = store.paesiNoti < store.stampe ? "PAESE · \(store.paesiNoti) DI \(store.stampe)" : "PAESE"
-        return VStack(spacing: 0) {
+    private func contenuto(k: Double, conto: Int) -> some View {
+        VStack(spacing: 0) {
             HStack {
                 Text("FILTRI").font(Theme.mono(11, .bold)).tracking(2).foregroundStyle(Theme.glow)
                 Spacer()
@@ -1406,15 +1445,15 @@ struct FinestraFiltriColl: View {
             .opacity(min(1, max(0, (k - 0.45) / 0.2)))
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    gruppo("CARTELLA", valori(\.cartella), scelto: filtri.cartella) { filtri.cartella = $0 }.opacity(visibile(k, 0))
-                    gruppo("ARTISTA", valori(\.artista), scelto: filtri.artista) { filtri.artista = $0 }.opacity(visibile(k, 1))
-                    gruppo("FORMATO", valori(\.formato), scelto: filtri.formato) { filtri.formato = $0 }.opacity(visibile(k, 2))
-                    gruppo("ETICHETTA", valori(\.etichetta), scelto: filtri.etichetta) { filtri.etichetta = $0 }.opacity(visibile(k, 3))
-                    gruppo("ANNO", anni, scelto: filtri.anno) { filtri.anno = $0 }.opacity(visibile(k, 4))
-                    gruppo("GENERE", valori(\.genere), scelto: filtri.genere) { filtri.genere = $0 }.opacity(visibile(k, 5))
-                    gruppo("STILE", valori(\.stile), scelto: filtri.stile) { filtri.stile = $0 }.opacity(visibile(k, 6))
-                    gruppo(titoloPaese, paesi, scelto: filtri.paese) { filtri.paese = $0 }.opacity(visibile(k, 7))
-                    gruppo("CONDIZIONE", gradi, scelto: filtri.condizione) { filtri.condizione = $0 }.opacity(visibile(k, 8))
+                    gruppo("CARTELLA", voci.cartelle, scelto: filtri.cartella) { filtri.cartella = $0 }.opacity(visibile(k, 0))
+                    gruppo("ARTISTA", voci.artisti, scelto: filtri.artista) { filtri.artista = $0 }.opacity(visibile(k, 1))
+                    gruppo("FORMATO", voci.formati, scelto: filtri.formato) { filtri.formato = $0 }.opacity(visibile(k, 2))
+                    gruppo("ETICHETTA", voci.etichette, scelto: filtri.etichetta) { filtri.etichetta = $0 }.opacity(visibile(k, 3))
+                    gruppo("ANNO", voci.anni, scelto: filtri.anno) { filtri.anno = $0 }.opacity(visibile(k, 4))
+                    gruppo("GENERE", voci.generi, scelto: filtri.genere) { filtri.genere = $0 }.opacity(visibile(k, 5))
+                    gruppo("STILE", voci.stili, scelto: filtri.stile) { filtri.stile = $0 }.opacity(visibile(k, 6))
+                    gruppo(voci.titoloPaese, voci.paesi, scelto: filtri.paese) { filtri.paese = $0 }.opacity(visibile(k, 7))
+                    gruppo("CONDIZIONE", voci.gradi, scelto: filtri.condizione) { filtri.condizione = $0 }.opacity(visibile(k, 8))
                 }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
             }
@@ -1438,11 +1477,56 @@ struct FinestraFiltriColl: View {
     }
 
     /// Un gruppo: il titolo verde e le pillole (una sola scelta; ritoccandola si toglie).
-    private func gruppo(_ titolo: String, _ voci: [(String, String)], scelto: String,
+    private func gruppo(_ titolo: String, _ voci: [String], scelto: String,
                         _ scegli: @escaping (String) -> Void) -> some View {
+        GruppoFiltriColl(titolo: titolo, voci: voci, scelto: scelto, scegli: scegli).equatable()
+    }
+}
+
+/// V110 · Le voci dei filtri, prese dai dischi della collezione: si calcolano all'apertura della finestra (e quando
+/// arriva un paese nuovo).
+struct VociFiltriColl {
+    var cartelle: [String] = [], artisti: [String] = [], formati: [String] = [], etichette: [String] = [], anni: [String] = []
+    var generi: [String] = [], stili: [String] = [], paesi: [String] = [], gradi: [String] = []
+    var titoloPaese = "PAESE"
+
+    init() {}
+
+    @MainActor init(_ store: CollezioneStore) {
+        let dischi = store.dischi
+        func valori(_ tutti: [String]) -> [String] {
+            Set(tutti).filter { !$0.isEmpty }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        }
+        cartelle = valori(dischi.map(\.cartella))
+        artisti = valori(dischi.map(\.artista))
+        formati = valori(dischi.map(\.formato))
+        etichette = valori(dischi.map(\.etichetta))
+        anni = Set(dischi.compactMap(\.anno)).sorted(by: >).map { String($0) }
+        generi = valori(dischi.map(\.genere))
+        stili = valori(dischi.map(\.stile))
+        paesi = valori(dischi.compactMap { store.paesi[$0.releaseID] })
+        let presenti = Set(dischi.map(\.condizione))
+        gradi = Grade.allCases.map(\.rawValue).filter { presenti.contains($0) }
+        let noti = store.paesiNoti, stampe = store.stampe
+        titoloPaese = noti < stampe ? "PAESE · \(noti) DI \(stampe)" : "PAESE"
+    }
+}
+
+/// Un gruppo di pillole: si ridisegna solo se cambiano le sue voci o la scelta (non a ogni fotogramma dell'apertura).
+struct GruppoFiltriColl: View, Equatable {
+    let titolo: String
+    let voci: [String]
+    let scelto: String
+    let scegli: (String) -> Void
+
+    nonisolated static func == (a: GruppoFiltriColl, b: GruppoFiltriColl) -> Bool {
+        a.titolo == b.titolo && a.scelto == b.scelto && a.voci == b.voci
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(titolo).font(Theme.mono(10, .bold)).tracking(2).foregroundStyle(Theme.glow)
-            FlowPillole(voci: voci, scelto: scelto) { v in
+            FlowPillole(voci: voci.map { ($0, $0) }, scelto: scelto) { v in
                 Suoni.tocco()
                 scegli(v == scelto ? "" : v)
             }

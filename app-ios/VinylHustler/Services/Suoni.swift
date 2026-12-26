@@ -143,18 +143,46 @@ enum Suoni {
         DispatchQueue.main.asyncAfter(deadline: .now() + secondi + 0.02) { p.stop() }
     }
 
+    // V110 · i tocchi: i lettori già pronti si riusano (prima ogni tocco riapriva il file del suono dal disco, sul filo
+    // principale). Stessi suoni e stessi volumi; due tocchi vicini suonano ancora uno sopra l'altro, come prima.
+    private static var file: [String: URL] = [:]
+    private static var pronti: [String: [AVAudioPlayer]] = [:]
+    private static let prontiMax = 4
+
+    private static func indirizzo(_ nome: String) -> URL? {
+        if let u = file[nome] { return u }
+        let u = ["m4a", "mp3", "wav", "caf"].lazy.compactMap { Bundle.main.url(forResource: nome, withExtension: $0) }.first
+        if let u { file[nome] = u }
+        return u
+    }
+
+    /// All'avvio: i suoni dei tocchi più frequenti, già aperti prima del primo tocco.
+    static func prepara() {
+        guard attivi else { return }
+        for nome in ["tick", "sezione", "clicktesta"] where pronti[nome] == nil {
+            guard let p = lettore(nome, volume: 1) else { continue }
+            p.prepareToPlay()
+            pronti[nome] = [p]
+        }
+    }
+
     private static func lettore(_ nome: String, volume: Float) -> AVAudioPlayer? {
-        guard let url = ["m4a", "mp3", "wav", "caf"].lazy
-                .compactMap({ Bundle.main.url(forResource: nome, withExtension: $0) }).first,
-              let p = try? AVAudioPlayer(contentsOf: url) else { return nil }
+        guard let url = indirizzo(nome), let p = try? AVAudioPlayer(contentsOf: url) else { return nil }
         // V91: la sessione audio la decide SessioneAudio (prima ogni tick la rimetteva «mescola», anche mentre suonava una traccia)
         p.volume = volume
         return p
     }
 
     private static func riproduci(_ nome: String, volume: Float) {
-        guard attivi, let p = lettore(nome, volume: volume) else { return }
-        tieni(p)
+        guard attivi else { return }
+        if let p = pronti[nome]?.first(where: { !$0.isPlaying }) {
+            p.currentTime = 0
+            p.volume = volume
+            if p.play() { return }
+            pronti[nome] = nil                      // iOS ha chiuso i lettori (servizi audio ripartiti): se ne aprono di nuovi
+        }
+        guard let p = lettore(nome, volume: volume) else { return }
+        if (pronti[nome]?.count ?? 0) < prontiMax { pronti[nome, default: []].append(p) } else { tieni(p) }
         p.play()
     }
 

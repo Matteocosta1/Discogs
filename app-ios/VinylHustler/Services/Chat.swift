@@ -75,6 +75,7 @@ final class ChatStore {
 
     private var client: SupabaseClient? { Backend.shared.client }
     private var giro: Task<Void, Never>?
+    @ObservationIgnored private var nomeGiro = ""
     /// V73: giri fatti scaricando solo i messaggi nuovi, e se al prossimo giro si rilegge tutto.
     private var giriDaCompleta = 0
     private var completaSubito = true
@@ -118,9 +119,13 @@ final class ChatStore {
         (UserDefaults.standard.string(forKey: "userName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Parte (una volta): registra il nome in Chat e rilegge i messaggi a intervalli.
+    /// Parte (una volta per account Discogs): registra il nome in Chat e rilegge i messaggi a intervalli.
+    /// V110: all'avvio il nome Discogs può non essere ancora arrivato; quando arriva (o cambia account) il giro riparte con quello
+    /// giusto (prima restava quello vuoto finché non si apriva la Chat, e gli altri non trovavano l'utente).
     func avvia(discogs: String) {
-        guard giro == nil else { return }
+        if giro != nil && discogs == nomeGiro { return }
+        giro?.cancel()
+        nomeGiro = discogs
         giro = Task { @MainActor in
             while !Task.isCancelled {
                 await carica(discogs: discogs)
@@ -139,9 +144,14 @@ final class ChatStore {
 
     func carica(discogs: String) async {
         guard let client else { accesso = false; return }
-        guard let utente = try? await client.auth.session.user else { accesso = false; return }
-        accesso = true
-        io = utente.id
+        guard let utente = try? await client.auth.session.user else {
+            let c = Backend.shared.haAccesso               // V110: senza rete l'accesso c'è ancora
+            if accesso != c { accesso = c }
+            return
+        }
+        if Task.isCancelled { return }
+        if !accesso { accesso = true }
+        if io != utente.id { io = utente.id }
         do {
             let nome = Self.nomeImpostato
             let chiave = nome + "|" + discogs
@@ -174,14 +184,16 @@ final class ChatStore {
                 let cambiati: [MsgChat] = try await client.from("chat_messaggi").select()
                     .gt("aggiornato", value: ChatData.iso(da)).order("aggiornato", ascending: true).limit(200).execute().value
                 for m in cambiati {
-                    if let i = messaggi.firstIndex(where: { $0.id == m.id }) { messaggi[i] = m } else { messaggi.append(m) }
+                    if let i = messaggi.firstIndex(where: { $0.id == m.id }) {
+                        if messaggi[i] != m { messaggi[i] = m }        // V110: uguale a prima, niente da ridisegnare
+                    } else { messaggi.append(m) }
                 }
                 if let ultima = cambiati.compactMap(\.aggiornato).max() { ultimaModifica = max(ultimaModifica ?? ultima, ultima) }
                 giriDaCompleta += 1
             }
             await caricaNomi()
             if nonLetti > prima { Suoni.schedaPronta() }
-            errore = nil
+            if errore != nil { errore = nil }
         } catch {
             if error.isCancellation { return }
             errore = "Chat non aggiornata: " + error.localizedDescription
@@ -225,7 +237,8 @@ final class ChatStore {
     /// V74: una foto nella chat. Si rimpicciolisce (lato lungo 1600 px, JPEG), si carica nello spazio privato
     /// «chat-foto» (<io>/<lui>/<id>.jpg: la vedono solo i due) e poi parte il messaggio.
     func mandaFoto(a: UUID, immagine: UIImage) async -> Bool {
-        guard let io, let dati = FotoChat.jpeg(immagine) else { return false }
+        // V110: la foto si rimpicciolisce fuori dal filo principale (prima l'app si fermava mentre partiva)
+        guard let io, let dati = await Task.detached(priority: .userInitiated, operation: { FotoChat.jpeg(immagine) }).value else { return false }
         let percorso = "\(io.uuidString.lowercased())/\(a.uuidString.lowercased())/\(UUID().uuidString.lowercased()).jpg"
         guard await FotoChat.carica(percorso, dati) else {
             errore = "Foto non inviata: riprova"
@@ -290,7 +303,7 @@ enum FotoChat {
     private static let cache = NSCache<NSString, UIImage>()
 
     /// Lato lungo al massimo 1600 px, JPEG di buona qualità (sotto i 5 MB del server).
-    static func jpeg(_ img: UIImage) -> Data? {
+    nonisolated static func jpeg(_ img: UIImage) -> Data? {
         let lato: CGFloat = 1600
         let s = img.size
         let k = min(1, lato / max(s.width, s.height, 1))

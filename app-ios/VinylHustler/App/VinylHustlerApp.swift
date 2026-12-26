@@ -74,13 +74,14 @@ struct RootView: View {
         // V93: la prova degli artisti (il server la fa partire la prima volta); si ricontrolla tornando nell'app e ogni minuto
         .task(id: seller.username) { if seller.isLoggedIn { await prova.controlla(discogs: seller.username) } }
         .onChange(of: fase) { _, f in
-            if f == .active, seller.isLoggedIn { Task { await prova.controlla(discogs: seller.username) } }
+            if f == .active, seller.isLoggedIn { Task { await prova.controlla(discogs: seller.username); await seller.ricollega() } }
         }
         .onReceive(minuto) { _ in
             guard seller.isLoggedIn else { return }
             Task {
                 await prova.ricontrolla(discogs: seller.username)
                 if prova.admin { await ProvaFeedback.controlla(); await prova.leggiAdmin() }
+                await seller.ricollega()
             }
         }
         .overlay {
@@ -91,7 +92,9 @@ struct RootView: View {
             // all'apertura il marchio si accende come un neon, con il suono d'apertura, poi sfuma
             _ = Avvio.quando                                // il momento dell'avvio (per «IN LINEA» in Foto)
             Suoni.apertura()
-            try? await Task.sleep(for: .milliseconds(1700))
+            try? await Task.sleep(for: .milliseconds(500))
+            Suoni.prepara()                                 // V110: i suoni dei tocchi già pronti, mentre c'è il marchio
+            try? await Task.sleep(for: .milliseconds(1200))
             // V60: la barra in basso si copre subito, poi le icone entrano una dopo l'altra mentre la scritta sfuma
             avvio = Date()
             withAnimation(.easeOut(duration: 0.5)) { splash = false }
@@ -154,7 +157,7 @@ struct RootView: View {
         .onChange(of: tab, initial: true) { _, t in viste.insert(t) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in tastiera = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in tastiera = false }
-        .task { ChatStore.shared.avvia(discogs: seller.username) }      // i non letti della Chat anche dalle altre sezioni
+        .task(id: seller.username) { ChatStore.shared.avvia(discogs: seller.username) }      // i non letti della Chat anche dalle altre sezioni
     }
 
     /// V104: con lo scaffale in orizzontale la barra non c'è; con la tastiera nemmeno.

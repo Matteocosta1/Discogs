@@ -236,7 +236,7 @@ struct LettoreGrande: View {
                     ForEach(dischi) { d in
                         let on = d.id == attivo
                         Button { scegli(d.id) } label: {
-                            AsyncImage(url: d.copertina) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                            ImmagineRete(url: d.copertina) { Theme.panelHigh }
                                 .copertina(40)          // V81: quadrata come in Cerca; quella che suona è accesa e illuminata
                                 .shadow(color: Theme.glow.opacity(on ? 0.6 : 0), radius: 6)
                                 .opacity(on ? 1 : 0.6)
@@ -396,7 +396,7 @@ struct DiscoGira: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 120, paused: !gira)) { ctx in
             let gradi = gira ? ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6) / 6 * 360 : 0
-            AsyncImage(url: copertina) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+            ImmagineRete(url: copertina) { Theme.panelHigh }
                 .clipShape(Circle())
                 .overlay(Circle().fill(Color.black).frame(width: 5, height: 5))
                 .overlay(Circle().stroke(Theme.glow.opacity(0.6), lineWidth: 1))
@@ -417,7 +417,7 @@ struct DiscoAscolto: View {
             let W = min(g.size.width, g.size.height)
             TimelineView(.animation(minimumInterval: 1.0 / 120, paused: !gira)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
-                AsyncImage(url: copertina) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                ImmagineRete(url: copertina, px: 750) { Theme.panelHigh }
                     .frame(width: W * 0.6, height: W * 0.6)
                     .clipShape(Circle())
                     .overlay(Circle().fill(Color(hex: 0x060D08)).frame(width: W * 0.07, height: W * 0.07))

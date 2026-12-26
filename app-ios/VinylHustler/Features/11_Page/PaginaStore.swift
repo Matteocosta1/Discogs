@@ -192,6 +192,13 @@ final class PaginaStore {
         if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: Self.chiave) }
     }
 
+    /// V110 · Un altro account Discogs: via la wantlist e il testo di quello di prima (si rileggono).
+    func cambiaAccount() {
+        want = []
+        bioDiscogs = ""
+        sito = nil
+    }
+
     // MARK: leggere
 
     /// Legge le mie scelte dal server, e da Discogs quello che ho scritto di me e la wantlist (3 richieste, più una ogni

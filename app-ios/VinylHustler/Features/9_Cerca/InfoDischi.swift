@@ -21,7 +21,7 @@ final class InfoDischi {
     }
 
     private var dati: [Int: Info] = [:]
-    private var inCorso: Set<Int> = []
+    @ObservationIgnored private var inCorso: Set<Int> = []
 
     func info(di id: Int) -> Info? { dati[id] }
 

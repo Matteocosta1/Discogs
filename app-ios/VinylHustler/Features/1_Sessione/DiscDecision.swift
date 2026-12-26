@@ -110,11 +110,8 @@ struct DiscRow: View {
 
     /// Copertina Discogs (pulita); la foto del venditore solo se Discogs non ne ha.
     private var cover: some View {
-        let own = disc.photoFiles.first.flatMap { UIImage(contentsOfFile: AppFolders.photos.appendingPathComponent($0).path) }
-        return AsyncImage(url: disc.coverURL) { phase in
-            if let image = phase.image {
-                image.resizable().scaledToFill()
-            } else if let own {
+        ImmagineRete(url: disc.coverURL) {
+            if let own = disc.photoFiles.first.flatMap({ FotoLocale.piccola(AppFolders.photos.appendingPathComponent($0)) }) {
                 Image(uiImage: own).resizable().scaledToFill()
             } else {
                 Theme.panelHigh
@@ -488,7 +485,7 @@ struct AlternativesSheet: View {
                     HStack(spacing: 12) {
                         Button { done(.candidate(c)) } label: {
                             HStack(spacing: 12) {
-                                AsyncImage(url: c.coverURL.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                                ImmagineRete(url: c.coverURL.flatMap(URL.init(string:))) { Theme.panelHigh }
                                     .frame(width: 56, height: 56)
                                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 Text(c.title).font(.system(size: 15)).foregroundStyle(Theme.text).lineLimit(3)

@@ -97,6 +97,20 @@ actor ResponseCache {
         if items.count > 500 { items = items.filter { Date().timeIntervalSince($0.value.0) < ttl } }
         items[url] = (Date(), data)
     }
+
+    /// V110 · La stessa scheda chiesta da due parti nello stesso momento (versioni e prezzo di un disco appena riconosciuto)
+    /// si chiede a Discogs una volta sola: la seconda aspetta la risposta della prima.
+    private var inVolo: [URL: Task<Data, Error>] = [:]
+
+    func unica(_ url: URL, _ lavoro: @escaping @Sendable () async throws -> Data) async throws -> Data {
+        if let gia = inVolo[url] { return try await gia.value }
+        let t = Task { try await lavoro() }
+        inVolo[url] = t
+        defer { inVolo[url] = nil }
+        let dati = try await t.value
+        put(url, dati)
+        return dati
+    }
 }
 
 /// Client delle API Discogs (porta di DiscogsAPI in vendi.py).
@@ -131,6 +145,14 @@ final class DiscogsClient: @unchecked Sendable {
         // Dati del catalogo già chiesti da poco: si riusano, senza consumare una delle 60 richieste al minuto.
         let cacheable = method == "GET" && ResponseCache.cacheable(path)
         if cacheable, let hit = await cache.get(comps.url!) { return hit }
+        if cacheable, !bassa, path.hasPrefix("/releases/") || path.hasPrefix("/masters/") {
+            let url = comps.url!
+            let dati = try await cache.unica(url) {
+                try await self.send("GET", url, body: nil, credentials: credentials, path: path, bassa: false)
+            }
+            try Task.checkCancellation()
+            return dati
+        }
         let data = try await send(method, comps.url!, body: body, credentials: credentials, path: path, bassa: bassa)
         if cacheable { await cache.put(comps.url!, data) }
         return data
@@ -149,6 +171,10 @@ final class DiscogsClient: @unchecked Sendable {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
+        // V110: la prima riprova è quasi subito (un buco di rete dura spesso un attimo: prima si aspettavano 5 secondi)
+        let attesaRete: [Double] = [0.4, 1.5, 4, 8, 12, 15]
+        let attesaServer: [Double] = [2, 5, 10, 15, 20, 25]
+        var forseFatta = false                  // una richiesta mandata di cui non è arrivata la risposta
         for attempt in 0..<6 {
             try await limiter.waitTurn(bassa: bassa)
             do {
@@ -162,17 +188,54 @@ final class DiscogsClient: @unchecked Sendable {
                     await limiter.pausa(10 + 10 * Double(attempt))
                 case 500...:
                     if method == "POST" { throw DiscogsError.uncertain("errore del server \(http.statusCode)") }
-                    try await Task.sleep(for: .seconds(5 * Double(attempt + 1)))
+                    forseFatta = true
+                    try await Task.sleep(for: .seconds(attesaServer[attempt]))
+                case 404 where method == "DELETE" && forseFatta:
+                    return data         // V110: era già stato tolto al primo tentativo (la risposta si era persa): non è un errore
                 default:
                     let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
                     throw DiscogsError.http(http.statusCode, message ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
                 }
             } catch let error as URLError {
                 if method == "POST" { throw DiscogsError.uncertain(error.localizedDescription) }
-                try await Task.sleep(for: .seconds(5 * Double(attempt + 1)))
+                forseFatta = true
+                try await Task.sleep(for: .seconds(attesaRete[attempt]))
             }
         }
         throw DiscogsError.noResponse(path)
+    }
+
+    /// V110 · Un elenco lungo (inventario, collezione, wantlist): la prima pagina dice quante sono, le altre si leggono
+    /// quattro alla volta (sempre dentro il limite di Discogs) e tornano nel loro ordine. Prima: una dopo l'altra.
+    private func tutteLePagine<P: Decodable & Sendable>(_ path: String, query: [String: String],
+                                                        quante: (P) -> Int) async throws -> [P] {
+        let prima: P = try await pagina(path, query, 1)
+        let n = quante(prima)
+        guard n > 1 else { return [prima] }
+        var altre: [Int: P] = [:]
+        try await withThrowingTaskGroup(of: (Int, P).self) { gruppo in
+            var prossima = 2
+            while prossima <= min(n, 5) {
+                let k = prossima
+                gruppo.addTask { (k, try await self.pagina(path, query, k)) }
+                prossima += 1
+            }
+            while let (k, p) = try await gruppo.next() {
+                altre[k] = p
+                if prossima <= n {
+                    let j = prossima
+                    gruppo.addTask { (j, try await self.pagina(path, query, j)) }
+                    prossima += 1
+                }
+            }
+        }
+        return [prima] + (2...n).compactMap { altre[$0] }
+    }
+
+    private func pagina<P: Decodable>(_ path: String, _ query: [String: String], _ n: Int) async throws -> P {
+        var q = query
+        q["page"] = String(n)
+        return try await request("GET", path, query: q)
     }
 
     // MARK: - Account
@@ -275,16 +338,10 @@ final class DiscogsClient: @unchecked Sendable {
 
     /// Inventario nell'ordine della pagina Discogs (dal più recente).
     func inventory(username: String, status: String) async throws -> [Listing] {
-        var all: [Listing] = []
-        var page = 1
-        while true {
-            let res: InventoryPage = try await request("GET", "/users/\(username)/inventory", query: [
-                "status": status, "page": String(page), "per_page": "100", "sort": "listed", "sort_order": "desc",
-            ])
-            all += res.listings
-            if page >= res.pagination.pages { return all }
-            page += 1
-        }
+        let pagine: [InventoryPage] = try await tutteLePagine("/users/\(username)/inventory", query: [
+            "status": status, "per_page": "100", "sort": "listed", "sort_order": "desc",
+        ]) { $0.pagination.pages }
+        return pagine.flatMap(\.listings)
     }
 
     func orders(page: Int = 1) async throws -> OrdersPage {
@@ -321,28 +378,16 @@ final class DiscogsClient: @unchecked Sendable {
 
     /// Tutta la collezione (cartella 0 = All), dalla più recente aggiunta: 100 copie per pagina.
     func collezione(_ username: String) async throws -> [CollectionItem] {
-        var tutte: [CollectionItem] = []
-        var pagina = 1
-        while true {
-            let res: CollectionPage = try await request("GET", "/users/\(username)/collection/folders/0/releases", query: [
-                "page": String(pagina), "per_page": "100", "sort": "added", "sort_order": "desc",
-            ])
-            tutte += res.releases
-            if pagina >= res.pagination.pages { return tutte }
-            pagina += 1
-        }
+        let pagine: [CollectionPage] = try await tutteLePagine("/users/\(username)/collection/folders/0/releases", query: [
+            "per_page": "100", "sort": "added", "sort_order": "desc",
+        ]) { $0.pagination.pages }
+        return pagine.flatMap(\.releases)
     }
 
     /// V108 · Tutta la wantlist di un utente (la sua, o quella pubblica di un altro).
     func wantlistDi(_ username: String) async throws -> [WantItem] {
-        var tutte: [WantItem] = []
-        var pagina = 1
-        while true {
-            let res: WantPage = try await request("GET", "/users/\(username)/wants", query: ["page": String(pagina), "per_page": "100"])
-            tutte += res.wants
-            if pagina >= res.pagination.pages { return tutte }
-            pagina += 1
-        }
+        let pagine: [WantPage] = try await tutteLePagine("/users/\(username)/wants", query: ["per_page": "100"]) { $0.pagination.pages }
+        return pagine.flatMap(\.wants)
     }
 
     /// Le cartelle della collezione (All, Uncategorized e quelle create dall'utente).

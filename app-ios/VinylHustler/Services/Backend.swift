@@ -27,6 +27,10 @@ final class Backend: @unchecked Sendable {
 
     var isConfigured: Bool { client != nil }
 
+    /// V110 · C'è un accesso con Apple salvato sul telefono, anche se adesso non c'è rete per rinnovarlo. Se il server non lo
+    /// accetta più, Supabase lo cancella da sé e qui torna false.
+    var haAccesso: Bool { client?.auth.currentSession != nil }
+
     func accessToken() async -> String? {
         try? await client?.auth.session.accessToken
     }

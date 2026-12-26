@@ -160,7 +160,7 @@ struct RigaArtista: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: artista.foto) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+            ImmagineRete(url: artista.foto) { Theme.panelHigh }
                 .frame(width: 56, height: 56)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
@@ -345,7 +345,7 @@ struct ArtistaView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 14) {
-                        AsyncImage(url: foto) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                        ImmagineRete(url: foto) { Theme.panelHigh }
                             .frame(width: 112, height: 112)
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
@@ -370,7 +370,7 @@ struct ArtistaView: View {
                                   },
                                   carrello: { mettiNelCarrello(v) })
                             .onTapGesture { Suoni.tocco(); scheda = v }
-                            .task { await prezzi.carica(v.id, client: seller.client, valuta: seller.currency) }
+                            .task(id: seller.currency) { await prezzi.carica(v.id, client: seller.client, valuta: seller.currency) }
                             .onAppear { if v.id == voci.last?.id { Task { await altre() } } }
                     }
                     if carico { ProgressView().tint(Theme.accent).frame(maxWidth: .infinity).padding() }

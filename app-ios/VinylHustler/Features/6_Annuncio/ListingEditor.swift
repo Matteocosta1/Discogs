@@ -60,7 +60,11 @@ struct ListingEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
             }
             .safeAreaInset(edge: .bottom) { if loaded && editable { saveBar } }
-            .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {}
+            .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { si in
+                guard !si else { return }
+                error = nil
+                if !loaded { dismiss() }                // V110: l'annuncio non si è letto: niente scheda
+            })) {}
         }
         .task { await load() }
         .preferredColorScheme(.dark)
@@ -258,7 +262,9 @@ struct ListingEditor: View {
                 generated = ListingText.build(media: media, sleeve: sleeve, tags: Array(tags), note: note, supporto: supporto)
                 if comments.isEmpty { comments = generated }
             } catch {
-                self.error = "Non riesco a leggere l'annuncio: \(error.localizedDescription)"
+                // V110: prima si apriva comunque una scheda vuota, e salvandola si cancellavano descrizione e condizioni vere
+                if !error.isCancellation { self.error = "Non riesco a leggere l'annuncio: \(error.localizedDescription)" }
+                return
             }
         }
         loaded = true

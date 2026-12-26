@@ -358,7 +358,7 @@ struct CopiaSheet: View {
         let nome = (c.release.description ?? nomeDisco)
             .replacingOccurrences(of: #"\s*\([^()]*\)\s*$"#, with: "", options: .regularExpression)
         HStack(alignment: .center, spacing: 14) {
-            AsyncImage(url: c.release.thumbnail.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+            ImmagineRete(url: c.release.thumbnail.flatMap(URL.init(string:))) { Theme.panelHigh }
                 .copertina(96)
             VStack(alignment: .leading, spacing: 4) {
                 Text(nome).font(.system(size: 18, weight: .bold)).lineLimit(3)

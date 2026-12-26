@@ -115,7 +115,7 @@ struct DiscCard: View {
         let main = cover ?? own.first
         return ZStack(alignment: .bottomTrailing) {
             if cover == nil, let url = disc.coverURL {
-                AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                ImmagineRete(url: url, px: 750) { Theme.panelHigh }
                     .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit).clipped()
             } else if let main {
                 Image(uiImage: main).resizable().scaledToFill()

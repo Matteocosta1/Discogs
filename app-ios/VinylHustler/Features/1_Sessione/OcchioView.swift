@@ -1080,6 +1080,7 @@ final class MotoreOcchio: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureFile
     private let coda = DispatchQueue(label: "it.vinylhustler.app.occhio")
     private var configurata = false
     private var consegnaFoto: (@Sendable (Data?) -> Void)?
+    private var numeroFoto: Int64 = 0
     private var consegnaVideo: (@Sendable (URL?) -> Void)?
     private var cam: AVCaptureDevice?
 
@@ -1234,6 +1235,7 @@ final class MotoreOcchio: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureFile
             let impostazioni = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
             impostazioni.maxPhotoDimensions = self.foto.maxPhotoDimensions
             impostazioni.photoQualityPrioritization = .quality
+            self.numeroFoto = impostazioni.uniqueID
             self.foto.capturePhoto(with: impostazioni, delegate: self)
         }
     }
@@ -1244,6 +1246,17 @@ final class MotoreOcchio: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureFile
             let f = self.consegnaFoto
             self.consegnaFoto = nil
             f?(dati)
+        }
+    }
+
+    /// V110 · Lo scatto è finito comunque sia andato: se la foto non è mai arrivata (una chiamata, l'app in secondo piano) si dice
+    /// che non è riuscito. Prima lo scatto restava «in corso» per sempre e la fotocamera non fotografava più.
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: (any Error)?) {
+        let numero = resolvedSettings.uniqueID
+        coda.async {
+            guard numero == self.numeroFoto, let f = self.consegnaFoto else { return }
+            self.consegnaFoto = nil
+            f(nil)
         }
     }
 
@@ -1413,7 +1426,7 @@ struct DoneCard: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            AsyncImage(url: disc.coverURL) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+            ImmagineRete(url: disc.coverURL) { Theme.panelHigh }
                 .copertina(30)                          // V81: quadrata come in Cerca
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "checkmark.circle.fill")

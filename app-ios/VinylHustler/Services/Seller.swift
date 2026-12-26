@@ -20,10 +20,26 @@ final class Seller {
     }
 
     let client: DiscogsClient
-    var username = ""
-    var currency = "EUR"
+    // V110: nome e valuta dell'account restano sul telefono: all'avvio ci sono subito (prima si aspettava la risposta di Discogs,
+    // e senza rete l'app restava senza nome finché non la si chiudeva).
+    var username = "" {
+        didSet { if username != oldValue { UserDefaults.standard.set(username, forKey: "discogsNome") } }
+    }
+    var currency = "EUR" {
+        didSet {
+            // i prezzi letti erano nell'altra valuta (le righe a schermo li richiedono: .task(id:) con la valuta)
+            if currency != oldValue { PrezziCerca.shared.svuota() }
+        }
+    }
     /// La valuta impostata sull'account Discogs (quella in cui Discogs legge i prezzi degli annunci).
-    var discogsCurrency = "EUR"
+    var discogsCurrency = "EUR" {
+        didSet { if discogsCurrency != oldValue { UserDefaults.standard.set(discogsCurrency, forKey: "discogsValuta") } }
+    }
+    @ObservationIgnored private var accountLetto = false
+    /// Cresce entrando e uscendo: la risposta arrivata per l'account di prima si butta.
+    @ObservationIgnored private var accountGiro = 0
+    @ObservationIgnored private var accountInCorso = -1
+    @ObservationIgnored private var allineato = Date.distantPast
     /// Settings › Valuta: vuota = quella di Discogs.
     static let currencies = ["EUR", "USD", "GBP", "CHF", "SEK", "JPY", "CAD", "AUD", "NZD", "MXN", "BRL", "ZAR"]
     private(set) var credentials: DiscogsCredentials? = CredentialStore.load()
@@ -51,6 +67,12 @@ final class Seller {
     init() {
         let client = DiscogsClient()
         self.client = client
+        guard credentials != nil else { return }
+        let d = UserDefaults.standard
+        username = d.string(forKey: "discogsNome") ?? ""
+        discogsCurrency = d.string(forKey: "discogsValuta") ?? "EUR"
+        let scelta = d.string(forKey: "valuta") ?? ""
+        currency = scelta.isEmpty ? discogsCurrency : scelta
     }
 
     // MARK: - Account
@@ -59,31 +81,61 @@ final class Seller {
         CredentialStore.save(credentials)
         self.credentials = credentials
         client.credentials = credentials
+        accountGiro += 1
+        accountLetto = false
         await refreshAccount()
     }
 
-    func refreshAccount() async {
-        guard isLoggedIn else { return }
+    /// `silenzioso`: una riprova da sola, senza riquadro d'errore.
+    func refreshAccount(silenzioso: Bool = false) async {
+        let mio = accountGiro
+        guard isLoggedIn, accountInCorso != mio else { return }
+        accountInCorso = mio
+        defer { if accountInCorso == mio { accountInCorso = -1 } }
         do {
             let me = try await client.identity()
+            guard mio == accountGiro else { return }            // uscito, o entrato con un altro, mentre rispondeva
+            if me.username != username { datiDiUnAltro() }
             username = me.username
-            discogsCurrency = try await client.user(me.username).currAbbr ?? "EUR"
+            let sua = try await client.user(me.username).currAbbr ?? "EUR"
+            guard mio == accountGiro else { return }
+            discogsCurrency = sua
             let chosen = UserDefaults.standard.string(forKey: "valuta") ?? ""
             currency = chosen.isEmpty ? discogsCurrency : chosen
-        } catch { lastError = error.localizedDescription }
+            accountLetto = true
+        } catch {
+            if !silenzioso, !error.isCancellation, mio == accountGiro { lastError = error.localizedDescription }
+        }
+    }
+
+    /// V110 · L'account non si è potuto leggere all'avvio (niente rete): si riprova da soli tornando nell'app e ogni minuto.
+    func ricollega() async {
+        guard isLoggedIn, !accountLetto else { return }
+        await refreshAccount(silenzioso: true)
+    }
+
+    /// V110 · Un altro account Discogs: via quello che era del precedente (collezione, valore, wantlist della Page).
+    private func datiDiUnAltro() {
+        CollezioneStore.shared.svuota()
+        PaginaStore.shared.cambiaAccount()
     }
 
     /// Settings › Valuta. "" = usa quella dell'account Discogs.
     func setCurrency(_ code: String) {
         UserDefaults.standard.set(code, forKey: "valuta")
+        let prima = currency
         currency = code.isEmpty ? discogsCurrency : code
+        if currency != prima { CollezioneStore.shared.valutaCambiata() }
     }
 
     func logout() {
         CredentialStore.delete()
         credentials = nil
         client.credentials = nil
+        accountGiro += 1
+        accountLetto = false
         username = ""
+        datiDiUnAltro()
     }
 
     // MARK: - 1. Sessione: scatto o video -> riconoscimento -> sì / no -> vendita
@@ -93,7 +145,7 @@ final class Seller {
     @discardableResult
     func shoot(_ images: [UIImage], video: Bool, place: String, media: Grade, sleeve: Grade,
                context: ModelContext) -> Disc {
-        let files = save(images, kind: video ? .fotogramma : .foto)
+        let files = salvaDopo(images, kind: video ? .fotogramma : .foto)
         let disc = Disc(lot: place, photoFiles: files.map(\.name), media: media, sleeve: sleeve)
         disc.photoKinds = files.map(\.kind)
         disc.box = place
@@ -123,6 +175,20 @@ final class Seller {
                   (try? data.write(to: AppFolders.photos.appendingPathComponent(name))) != nil else { return nil }
             return (name, kind.rawValue)
         }
+    }
+
+    /// V110 · Come `save`, ma la foto si comprime e si scrive fuori dal filo principale: allo scatto (e a ogni aggancio del REC)
+    /// il mirino non si ferma. Intanto la scheda la mostra dalla memoria.
+    private func salvaDopo(_ images: [UIImage], kind: PhotoKind) -> [(name: String, kind: String)] {
+        let nomi = images.map { _ in "\(UUID().uuidString).jpg" }
+        let cartella = AppFolders.photos
+        for (nome, foto) in zip(nomi, images) { FotoLocale.ricorda(cartella.appendingPathComponent(nome), foto) }
+        Task.detached(priority: .userInitiated) {
+            for (nome, foto) in zip(nomi, images) {
+                try? foto.jpegData(compressionQuality: 0.85)?.write(to: cartella.appendingPathComponent(nome))
+            }
+        }
+        return nomi.map { ($0, kind.rawValue) }
     }
 
     func photos(of disc: Disc) -> [UIImage] {
@@ -550,8 +616,10 @@ final class Seller {
 
     /// Inventario vero su Discogs, nell'ordine della pagina Discogs. Allinea lo stato dei dischi dell'app.
     func syncInventory(discs: [Disc]) async throws -> [Listing] {
-        let forSale = try await client.inventory(username: username, status: "For Sale")
-        let drafts = try await client.inventory(username: username, status: "Draft")
+        async let vendita = client.inventory(username: username, status: "For Sale")     // V110: insieme, non uno dopo l'altro
+        async let bozze = client.inventory(username: username, status: "Draft")
+        let forSale = try await vendita, drafts = try await bozze
+        allineato = Date()
         let byExternal = Dictionary((forSale + drafts).compactMap { l in l.externalId.map { ($0, l) } },
                                     uniquingKeysWith: { a, _ in a })
         for d in discs where d.listingID != nil || d.status == .inVendita || d.status == .bozza {
@@ -563,6 +631,24 @@ final class Seller {
             }
         }
         return forSale + drafts
+    }
+
+    /// V110 · Solo le bozze (per la pagina Bozze: prima, a ogni apertura, si rileggeva anche tutto l'inventario in vendita).
+    func leggiBozze(discs: [Disc]) async throws -> [Listing] {
+        let bozze = try await client.inventory(username: username, status: "Draft")
+        let perCodice = Dictionary(bozze.compactMap { l in l.externalId.map { ($0, l) } }, uniquingKeysWith: { a, _ in a })
+        for d in discs where d.listingID != nil || d.status == .inVendita || d.status == .bozza {
+            guard let l = perCodice[d.externalID] else { continue }
+            if d.listingID != l.id { d.listingID = l.id }
+            if d.status != .bozza { d.status = .bozza }
+        }
+        return bozze
+    }
+
+    /// L'allineamento completo dei dischi dell'app con l'inventario, al massimo ogni 10 minuti e senza far aspettare la pagina.
+    func allineaSeServe(discs: [Disc]) async {
+        guard Date().timeIntervalSince(allineato) > 600 else { return }
+        _ = try? await syncInventory(discs: discs)
     }
 
     /// Cancella UNA bozza su Discogs (solo se è davvero una bozza: gli annunci online non si toccano).

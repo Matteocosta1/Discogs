@@ -43,7 +43,7 @@ struct VersioniSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
-                        AsyncImage(url: voce.miniatura ?? voce.copertina) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                        ImmagineRete(url: voce.miniatura ?? voce.copertina) { Theme.panelHigh }
                             .frame(width: 48, height: 48)
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         Text(voce.nome).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(2)

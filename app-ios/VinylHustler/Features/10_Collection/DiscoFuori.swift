@@ -201,7 +201,7 @@ struct DiscoFuori: View {
     private func busta(_ cz: CGFloat, _ fine: CGPoint, _ inizio: CGPoint, _ tirato: CGFloat) -> some View {
         let lato = CGSize(width: su ? cz : max(4, da.width), height: su ? cz : da.height)
         let scala: CGFloat = (via ? 0.82 : 1) * (1 - 0.1 * tirato)
-        return AsyncImage(url: copertina) { im in im.resizable().scaledToFill() } placeholder: { Theme.panel }
+        return ImmagineRete(url: copertina, px: 750) { Theme.panel }
             .frame(width: lato.width, height: lato.height)
             .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
             .shadow(color: .black.opacity(su ? 0.6 : 0), radius: 16, y: 10)

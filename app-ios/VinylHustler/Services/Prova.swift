@@ -63,9 +63,15 @@ final class ProvaStore {
             stato = .esente
             return
         }
+        // V110: senza rete l'accesso salvato resta buono. Prima, aprendo l'app offline dopo un'ora, compariva «Ultimo passo:
+        // accedi con Apple» e le sezioni aperte si chiudevano.
         let token = await Backend.shared.accessToken()
-        accessoApple = token != nil
-        guard token != nil, !discogs.isEmpty else { return }
+        accessoApple = token != nil || Backend.shared.haAccesso
+        guard token != nil else {
+            if accessoApple == true { ultimoStato() }
+            return
+        }
+        guard !discogs.isEmpty else { return }
         do {
             let r: [RispostaStato] = try await client.rpc("prova_stato", params: ["p_discogs": discogs]).execute().value
             guard let s = r.first else { return }
@@ -76,13 +82,17 @@ final class ProvaStore {
             aggiorna(esente: s.esente, inizio: s.inizio, fine: s.fine)
             if admin { await leggiAdmin() }
         } catch {
-            let d = UserDefaults.standard
-            if d.object(forKey: Self.chiaveFine) != nil {
-                aggiorna(esente: d.bool(forKey: Self.chiaveEsente),
-                         inizio: Date(timeIntervalSince1970: d.double(forKey: Self.chiaveInizio)),
-                         fine: Date(timeIntervalSince1970: d.double(forKey: Self.chiaveFine)))
-            }
+            ultimoStato()
         }
+    }
+
+    /// Senza rete vale l'ultimo stato detto dal server.
+    private func ultimoStato() {
+        let d = UserDefaults.standard
+        guard d.object(forKey: Self.chiaveFine) != nil else { return }
+        aggiorna(esente: d.bool(forKey: Self.chiaveEsente),
+                 inizio: Date(timeIntervalSince1970: d.double(forKey: Self.chiaveInizio)),
+                 fine: Date(timeIntervalSince1970: d.double(forKey: Self.chiaveFine)))
     }
 
     private func aggiorna(esente: Bool, inizio: Date, fine: Date) {

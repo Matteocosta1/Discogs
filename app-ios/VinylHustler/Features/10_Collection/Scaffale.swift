@@ -61,16 +61,17 @@ extension DiscoColl {
 
     init(indice: Int, w: Float, h: Float, t: Float) {
         self.indice = indice; self.w = w; self.h = h; self.t = t
-        let corpo = ModelEntity(mesh: .generateBox(width: t, height: h, depth: w), materials: [UnlitMaterial(color: UIColor(white: 0.05, alpha: 1))])
+        let forme = Self.forme(w, h, t)
+        let corpo = ModelEntity(mesh: forme.corpo, materials: [UnlitMaterial(color: UIColor(white: 0.05, alpha: 1))])
         corpo.position = SIMD3<Float>(0, h / 2, -w / 2)
         func faccia(_ lato: Float, _ y: Float, _ giu: Bool = false) -> ModelEntity {
-            let e = ModelEntity(mesh: giu ? Self.capovolto(w, h) : .generatePlane(width: w, height: h), materials: [UnlitMaterial(color: UIColor(white: 0.13, alpha: 1))])
+            let e = ModelEntity(mesh: giu ? forme.facciaGiu : forme.faccia, materials: [UnlitMaterial(color: UIColor(white: 0.13, alpha: 1))])
             e.position = SIMD3<Float>(lato * (t / 2 + 0.0006), y, -w / 2)
             e.orientation = simd_quatf(angle: lato * .pi / 2, axis: SIMD3<Float>(0, 1, 0))
             return e
         }
         func costa(_ y: Float, _ giu: Bool = false) -> ModelEntity {
-            let e = ModelEntity(mesh: giu ? Self.capovolto(t, h) : .generatePlane(width: t, height: h), materials: [UnlitMaterial(color: UIColor(white: 0.16, alpha: 1))])
+            let e = ModelEntity(mesh: giu ? forme.costaGiu : forme.costa, materials: [UnlitMaterial(color: UIColor(white: 0.16, alpha: 1))])
             e.position = SIMD3<Float>(0, y, 0.0006)
             return e
         }
@@ -81,6 +82,21 @@ extension DiscoColl {
         riflessiCosta = [costa(-h / 2 - 0.004, true)]
         radice.addChild(corpo)
         for e in facce + coste + riflessi + riflessiCosta { radice.addChild(e) }
+    }
+
+    /// V110 · Le forme di un disco: sono uguali per tutti quelli della stessa misura (12", 10", 7"), quindi si fanno una volta
+    /// sola. Prima ogni disco che entrava nella ruota se ne costruiva nove nuove, proprio mentre scorreva.
+    private struct Forme { let corpo, faccia, facciaGiu, costa, costaGiu: MeshResource }
+    private static var pronte: [SIMD3<Float>: Forme] = [:]
+
+    private static func forme(_ w: Float, _ h: Float, _ t: Float) -> Forme {
+        let misura = SIMD3<Float>(w, h, t)
+        if let f = pronte[misura] { return f }
+        let f = Forme(corpo: .generateBox(width: t, height: h, depth: w),
+                      faccia: .generatePlane(width: w, height: h), facciaGiu: capovolto(w, h),
+                      costa: .generatePlane(width: t, height: h), costaGiu: capovolto(t, h))
+        pronte[misura] = f
+        return f
     }
 
     /// Un piano verticale come `generatePlane`, ma con l'immagine capovolta dall'alto in basso.
@@ -156,11 +172,14 @@ extension DiscoColl {
     private let onda: Float = 9
 
     // il movimento: c = il disco al centro (con la virgola), v = dischi al secondo, a = 0 costine · 1 copertine
-    private var fase = Fase.fermo
+    // V110: con la ruota ferma l'orologio dei fotogrammi si addormenta (prima girava 120 volte al secondo anche a dischi
+    // fermi, e anche con un'altra sezione davanti: batteria e calore). Lo sveglia qualunque cosa la muova.
+    private var fase = Fase.fermo { didSet { if fase != .fermo { sveglia() } } }
     private var c: Float = 0, v: Float = 0, meta: Float = 0, om: Float = 10.5
-    private var a: Float = 0, aT: Float = 0, aS: Float = 0, aV: Float = 0, sV: Float = 0
+    private var a: Float = 0, aS: Float = 0, aV: Float = 0, sV: Float = 0
+    private var aT: Float = 0 { didSet { sveglia() } }
     private var off: Float = 0                             // dove stava la costina toccata, finché si apre
-    private var sporco = true
+    private var sporco = true { didSet { if sporco { sveglia() } } }
     private var senzaAvviso = false
     // il dito
     private var ditoGiu = false, mosso = false, corre = false
@@ -168,7 +187,8 @@ extension DiscoColl {
     private var a0: Float = 0
     private var ignoraDito = false
     // il varco: i dischi si scostano attorno a quello uscito
-    private var vr: Float = 0, vT: Float = 0, vv: Float = 0, vi = 0
+    private var vr: Float = 0, vv: Float = 0, vi = 0
+    private var vT: Float = 0 { didSet { sveglia() } }
     private(set) var uscito: Int?
 
     // l'inquadratura
@@ -273,6 +293,11 @@ extension DiscoColl {
         if mosso || sporco { disponi(); sporco = false }
         let f = fase == .fermo
         if stato.fermo != f { stato.fermo = f }
+        if !mosso, f, !sporco { l.isPaused = true }
+    }
+
+    private func sveglia() {
+        if let link, link.isPaused { link.isPaused = false }
     }
 
     /// Una molla senza rimbalzo, a passi piccoli (resta uguale a 60 e a 120 fotogrammi).
@@ -477,7 +502,12 @@ extension DiscoColl {
             inCarico.insert(url)
             Task { await self.carica(disco, url) }
         }
-        Task { await self.vestiCosta(disco, colore: url.flatMap { Self.colori[$0] }) }
+        let colore = url.flatMap { Self.colori[$0] }
+        if let t = Self.costine[ChiaveCosta(disco, colore)] {
+            d.texCosta = t                                       // già scritta: la costina c'è subito
+        } else {
+            Task { await self.vestiCosta(disco, colore: colore) }
+        }
         return d
     }
 
@@ -509,12 +539,14 @@ extension DiscoColl {
         if Self.ordine.count > 220 { let via = Self.ordine.removeFirst(); Self.copertine[via] = nil }
         let colore = Self.coloreBordo(cg)
         Self.colori[url] = colore
-        // se nel frattempo è arrivata una copertina migliore, questa (più piccola) non la sostituisce
-        guard (grandi[disco.id] ?? disco.copertina) == url else { return }
-        if let k = dischi.firstIndex(where: { $0.id == disco.id }), let d = vivi[k] {
+        // a tutti i dischi in vista con questa copertina (V110: prima solo a quello che l'aveva chiesta, e la seconda copia dello
+        // stesso disco restava grigia); se nel frattempo è arrivata una copertina migliore, questa non la sostituisce
+        for (k, d) in vivi where dischi.indices.contains(k) {
+            let suo = dischi[k]
+            guard (grandi[suo.id] ?? suo.copertina) == url else { continue }
             d.texCop = tex; d.luceCop = -1; sporco = true
+            Task { await self.vestiCosta(suo, colore: colore) }
         }
-        await vestiCosta(disco, colore: colore)
     }
 
     /// Il colore della costina: la media del bordo sinistro della copertina.
@@ -528,8 +560,37 @@ extension DiscoColl {
         return UIColor(red: CGFloat(px[0]) / 255, green: CGFloat(px[1]) / 255, blue: CGFloat(px[2]) / 255, alpha: 1)
     }
 
-    /// La costina: «Artista • Titolo» dall'alto in basso, l'etichetta in fondo, sul colore del bordo della copertina.
+    /// V110 · Le costine già scritte: tornando su un disco non si riscrivono (al massimo 260 in memoria).
+    private struct ChiaveCosta: Hashable {
+        let artista: String, titolo: String, etichetta: String, colore: UIColor?
+        init(_ d: DiscoScaffale, _ c: UIColor?) { artista = d.artista; titolo = d.titolo; etichetta = d.etichetta; colore = c }
+    }
+    private static var costine: [ChiaveCosta: TextureResource] = [:]
+    private static var ordineCostine: [ChiaveCosta] = []
+
+    /// La costina si scrive fuori dal filo principale (prima ogni disco che entrava nella ruota fermava il movimento per scriverla).
     private func vestiCosta(_ disco: DiscoScaffale, colore: UIColor?) async {
+        let chiave = ChiaveCosta(disco, colore)
+        var pronta = Self.costine[chiave]
+        if pronta == nil {
+            let disegno = await Task.detached(priority: .userInitiated) { Self.disegnaCosta(disco, colore: colore) }.value
+            guard let disegno, let tex = try? await TextureResource(image: disegno, options: .init(semantic: .color)) else { return }
+            pronta = tex
+            if Self.costine[chiave] == nil {
+                Self.costine[chiave] = tex
+                Self.ordineCostine.append(chiave)
+                if Self.ordineCostine.count > 260 { Self.costine[Self.ordineCostine.removeFirst()] = nil }
+            }
+        }
+        // se intanto è arrivata la copertina, vale la costina con il suo colore, non questa grigia
+        if colore == nil, let url = grandi[disco.id] ?? disco.copertina, Self.colori[url] != nil { return }
+        if let k = dischi.firstIndex(where: { $0.id == disco.id }), let d = vivi[k] {
+            d.texCosta = pronta; d.luceCosta = -1; sporco = true
+        }
+    }
+
+    /// La costina: «Artista • Titolo» dall'alto in basso, l'etichetta in fondo, sul colore del bordo della copertina.
+    nonisolated private static func disegnaCosta(_ disco: DiscoScaffale, colore: UIColor?) -> CGImage? {
         let fondo = colore ?? UIColor(white: 0.16, alpha: 1)
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, al: CGFloat = 0
         fondo.getRed(&r, green: &g, blue: &b, alpha: &al)
@@ -564,10 +625,7 @@ extension DiscoColl {
             eti.draw(with: CGRect(x: lh - 26 - wEti, y: -piccolo.lineHeight / 2, width: wEti, height: piccolo.lineHeight),
                      options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
         }
-        guard let cg = im.cgImage, let tex = try? await TextureResource(image: cg, options: .init(semantic: .color)) else { return }
-        if let k = dischi.firstIndex(where: { $0.id == disco.id }), let d = vivi[k] {
-            d.texCosta = tex; d.luceCosta = -1; sporco = true
-        }
+        return im.cgImage
     }
 
     // MARK: dallo schermo alla scena
@@ -766,6 +824,7 @@ struct ScaffaleColl: View {
     let dischi: [DiscoColl]
     let valore: (DiscoColl) -> Double?
     let largo: Bool
+    var valuta = "EUR"
     /// Il disco scelto e dove sta sullo schermo.
     let scegli: (DiscoColl, CGRect) -> Void
     let scena: ScaffaleScena
@@ -775,22 +834,31 @@ struct ScaffaleColl: View {
             TelaScaffale(scena: scena, margineTasto: largo ? 12 : 0) { id, da in
                 if let d = dischi.first(where: { $0.id == id }) { scegli(d, da) }
             }
-            lente
+            LenteScaffale(dischi: dischi, valore: valore, valuta: valuta, scegli: scegli, scena: scena)
         }
         .onAppear { scena.metti(dischi.map(\.perScaffale), copertine: true); scena.avvia() }
         .onDisappear { scena.ferma() }
         .onChange(of: dischi.map(\.id)) { _, _ in scena.metti(dischi.map(\.perScaffale), copertine: true) }
     }
+}
 
-    /// Il nome, «n/tot · anno · formato» e il valore del disco al centro.
-    private var lente: some View {
+/// Il nome, «n/tot · anno · formato» e il valore del disco al centro. V110: è una vista sua, così mentre la ruota corre si
+/// riscrive solo questa riga (prima, a ogni disco che passava, tutta la pagina con lo scaffale).
+struct LenteScaffale: View {
+    let dischi: [DiscoColl]
+    let valore: (DiscoColl) -> Double?
+    let valuta: String
+    let scegli: (DiscoColl, CGRect) -> Void
+    let scena: ScaffaleScena
+
+    var body: some View {
         let k = min(max(0, scena.stato.foco), max(0, dischi.count - 1))
         let d = dischi.isEmpty ? nil : dischi[k]
         return VStack(spacing: 2) {
             Text(d?.nome ?? "").font(.system(size: 15, weight: .bold)).lineLimit(1)
             if let d {
                 let meta = ["\(k + 1)/\(dischi.count)", d.annoTesto, d.formato].filter { !$0.isEmpty }.joined(separator: " · ")
-                (Text(meta) + Text(valore(d).map { " · " + soldiIT($0, "EUR") } ?? "").foregroundStyle(Theme.money).bold())
+                (Text(meta) + Text(valore(d).map { " · " + soldiIT($0, valuta) } ?? "").foregroundStyle(Theme.money).bold())
                     .font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
             }
         }
@@ -812,6 +880,7 @@ struct PaginaDiscoLarga: View {
     let disco: DiscoColl
     let paese: String
     let valore: Double?
+    let valuta: String
     let variazione: (percento: Double, giorni: Int)?
     let ascolta: () -> Void
     let forSale: () -> Void
@@ -857,7 +926,7 @@ struct PaginaDiscoLarga: View {
                 VinileScaffale(etichetta: disco.etichetta, titolo: disco.titolo, giro: .degrees(fuori ? 0 : -150))
                     .frame(width: cz * 0.96, height: cz * 0.96)
                     .offset(x: cz * 0.02 + (fuori ? cz * 0.42 : 0))
-                AsyncImage(url: disco.copertina ?? disco.miniatura) { im in im.resizable().scaledToFill() } placeholder: { Theme.panel }
+                ImmagineRete(url: disco.copertina ?? disco.miniatura, px: 750) { Theme.panel }
                     .frame(width: cz, height: cz)
                     .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
             }
@@ -906,7 +975,7 @@ struct PaginaDiscoLarga: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    Text(valore.map { soldiIT($0, "EUR") } ?? "…").font(.system(size: 18, weight: .heavy)).foregroundStyle(Theme.money)
+                    Text(valore.map { soldiIT($0, valuta) } ?? "…").font(.system(size: 18, weight: .heavy)).foregroundStyle(Theme.money)
                         .monospacedDigit()
                     if let variazione { PastigliaVariazione(percento: variazione.percento, giorni: variazione.giorni) }
                 }

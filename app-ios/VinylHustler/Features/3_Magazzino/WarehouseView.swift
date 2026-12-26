@@ -80,7 +80,9 @@ struct WarehouseView: View {
     }
 
     private var list: some View {
-        List {
+        // V110: i dischi dell'app per codice, una volta sola (prima ogni riga li scorreva tutti)
+        let dellApp = Dictionary(discs.map { ($0.externalID, $0) }, uniquingKeysWith: { a, _ in a })
+        return List {
             Section {
                 // V98: tre riquadri separati, come Min · Medio · Max di Collection
                 HStack(spacing: 8) {
@@ -99,7 +101,7 @@ struct WarehouseView: View {
             }
             Section {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { coppia in
-                    row(coppia.element, indice: coppia.offset)
+                    row(coppia.element, indice: coppia.offset, disco: coppia.element.externalId.flatMap { dellApp[$0] })
                 }
             } header: {
                 if !search.isEmpty {
@@ -247,10 +249,10 @@ struct WarehouseView: View {
         0.15 + Double(min(indice, 12)) * 0.09
     }
 
-    private func row(_ l: Listing, indice: Int) -> some View {
+    private func row(_ l: Listing, indice: Int, disco: Disc?) -> some View {
         let draft = l.status == "Draft"
         let isSelected = selected.contains(l.id)
-        return ListingRow(listing: l, disc: disc(for: l), selecting: selecting, isSelected: isSelected,
+        return ListingRow(listing: l, disc: disco, selecting: selecting, isSelected: isSelected,
                           currency: seller.currency, onEdit: { editing = l },
                           onListen: { punto in
                               apriFinestraAscolto(BersaglioAscolto(releaseID: l.release.id,
@@ -265,7 +267,7 @@ struct WarehouseView: View {
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-        .task(id: l.release.id) {
+        .task(id: "\(l.release.id)|\(seller.currency)") {
             await PrezziCerca.shared.carica(l.release.id, client: seller.client, valuta: seller.currency)
             await InfoDischi.shared.carica(l.release.id, client: seller.client)
         }
@@ -425,7 +427,7 @@ struct ListingRow: View {
     }
     private var localCover: UIImage? {
         guard let file = disc?.coverFile else { return nil }
-        return UIImage(contentsOfFile: AppFolders.covers.appendingPathComponent(file).path)
+        return FotoLocale.piccola(AppFolders.covers.appendingPathComponent(file))
     }
 
     /// V98 · Come i risultati di Cerca: titolo, anno · formato · etichetta, condizione e scatola,
@@ -508,11 +510,7 @@ struct ListingRow: View {
             if let localCover {
                 Image(uiImage: localCover).resizable().scaledToFill()
             } else {
-                AsyncImage(url: listing.release.thumbnail.flatMap(URL.init(string:))) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Theme.panelHigh
-                }
+                ImmagineRete(url: listing.release.thumbnail.flatMap(URL.init(string:))) { Theme.panelHigh }
             }
         }
         .copertina(56)                              // V81: quadrata come in Cerca, senza contorno (V98: 56 come Cerca)

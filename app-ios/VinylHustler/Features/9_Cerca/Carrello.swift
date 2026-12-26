@@ -174,6 +174,20 @@ final class Carrello {
         salva()
     }
 
+    /// V110 · Il prezzo letto dall'Avviso in sottofondo. true = è sceso sotto la cifra scelta e non era ancora stato avvisato.
+    func controllato(_ id: Int, da: Double, inVendita: Int?) -> Bool {
+        guard let i = voci.firstIndex(where: { $0.id == id && $0.copia == nil }) else { return false }
+        voci[i].da = da
+        if let inVendita { voci[i].inVendita = inVendita }
+        var avvisa = false
+        if let soglia = voci[i].avviso, da <= soglia, voci[i].avvisato != da {
+            voci[i].avvisato = da
+            avvisa = true
+        }
+        salva()
+        return avvisa
+    }
+
     /// Rilegge i prezzi di tutti i dischi; per le copie controlla se sono ancora in vendita (dopo tutto il resto).
     func aggiorna(client: DiscogsClient, valuta: String) async {
         await controllaCopie(client: client)
@@ -199,25 +213,20 @@ final class Carrello {
 enum AvvisiPrezzo {
     static func controlla(client: DiscogsClient) async {
         await Carrello.shared.controllaCopie(client: client)      // V91: le copie comprate escono dal carrello anche da sole
-        var voci = Carrello.leggi()
-        var cambiato = false
-        for i in voci.indices {
-            guard voci[i].copia == nil, let soglia = voci[i].avviso, !Task.isCancelled else { continue }
-            guard let s = try? await client.stats(voci[i].id, currency: voci[i].valuta, bassa: true), let da = s.lowestPrice?.value else { continue }
-            voci[i].da = da
-            voci[i].inVendita = s.numForSale ?? voci[i].inVendita
-            cambiato = true
-            if da <= soglia && voci[i].avvisato != da {
-                voci[i].avvisato = da
-                let c = UNMutableNotificationContent()
-                c.title = "Prezzo sceso"
-                c.body = "\(voci[i].nome) · da \(soldiIT(da, voci[i].valuta))"
-                c.sound = .default
-                c.userInfo = ["carrello": voci[i].id]
-                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "prezzo-\(voci[i].id)", content: c, trigger: nil))
-            }
+        // V110: i prezzi passano dal Carrello vivo. Prima si riscriveva una copia letta all'inizio: un disco messo o tolto nel
+        // frattempo poteva perdersi, e lo stesso prezzo poteva avvisare due volte.
+        let daVedere = await Carrello.shared.voci.filter { $0.copia == nil && $0.avviso != nil }
+        for v in daVedere {
+            if Task.isCancelled { return }
+            guard let s = try? await client.stats(v.id, currency: v.valuta, bassa: true), let da = s.lowestPrice?.value,
+                  await Carrello.shared.controllato(v.id, da: da, inVendita: s.numForSale) else { continue }
+            let c = UNMutableNotificationContent()
+            c.title = "Prezzo sceso"
+            c.body = "\(v.nome) · da \(soldiIT(da, v.valuta))"
+            c.sound = .default
+            c.userInfo = ["carrello": v.id]
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "prezzo-\(v.id)", content: c, trigger: nil))
         }
-        if cambiato { Carrello.scrivi(voci) }
     }
 }
 
@@ -323,7 +332,7 @@ private struct RigaCarrello: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Button { Suoni.tocco(); apriScheda(voceCerca) } label: {
-                    AsyncImage(url: voce.miniatura.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Theme.panelHigh }
+                    ImmagineRete(url: voce.miniatura.flatMap(URL.init(string:))) { Theme.panelHigh }
                         .frame(width: 48, height: 48)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }

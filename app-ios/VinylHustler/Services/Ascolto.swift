@@ -191,8 +191,8 @@ final class Ascolto {
         guard brani.indices.contains(i) else { return }
         fermaRiproduzione()
         indice = i
-        let b = brani[i]
-        Task { await avvia(b) }
+        let b = brani[i], mio = giro
+        Task { await avvia(b, giro: mio) }
     }
 
     /// V106 · Sceglie la traccia senza farla partire: parte con ▶ (Digging, niente autoplay).
@@ -228,9 +228,7 @@ final class Ascolto {
     /// Il lettore YouTube racconta dov'è arrivato.
     func statoVideo(tempo t: Double, durata d: Double, suona s: Bool) {
         guard fonte == .video else { return }
-        tempo = t
-        if d > 0 { durata = d }
-        suona = s
+        aggiorna(tempo: t, durata: d, suona: s)
     }
 
     /// Il lettore grande si è chiuso mentre c'era un video: il video si ferma (YouTube vuole che si veda).
@@ -246,9 +244,15 @@ final class Ascolto {
 
     // MARK: - Riproduzione
 
-    private func avvia(_ b: Brano) async {
-        if let id = b.appleID, await puoIntero(), await suonaIntero(id: id, brano: b) { return }
-        guard indice == b.id else { return }
+    /// V110 · Cresce ogni volta che il lettore si ferma o cambia traccia: quello che era partito prima e arriva dopo si butta
+    /// (prima, chiudendo il lettore mentre Apple Music caricava, la canzone partiva lo stesso a lettore chiuso).
+    @ObservationIgnored private var giro = 0
+    /// Il giro dell'ultima canzone mandata ad Apple Music.
+    @ObservationIgnored private var giroApple = -1
+
+    private func avvia(_ b: Brano, giro mio: Int) async {
+        if let id = b.appleID, await puoIntero(), mio == giro, await suonaIntero(id: id, brano: b, giro: mio) { return }
+        guard mio == giro else { return }
         if let u = b.anteprima {
             suonaAnteprima(u)
         } else if let v = b.video {
@@ -272,14 +276,19 @@ final class Ascolto {
         return ok
     }
 
-    private func suonaIntero(id: String, brano b: Brano) async -> Bool {
+    private func suonaIntero(id: String, brano b: Brano, giro mio: Int) async -> Bool {
         SessioneAudio.traccia()
         do {
             let richiesta = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(id))
-            guard let song = try await richiesta.response().items.first, indice == b.id else { return false }
+            guard let song = try await richiesta.response().items.first, mio == giro else { return false }
             let p = ApplicationMusicPlayer.shared
+            giroApple = mio
             p.queue = ApplicationMusicPlayer.Queue(for: [song])
             try await p.play()
+            guard mio == giro else {                    // fermata o cambiata mentre caricava: non deve suonare
+                if giroApple == mio { p.stop() }
+                return false
+            }
             usatoApple = true
             fonte = .intero
             durata = song.duration ?? b.secondiApple ?? 0
@@ -318,20 +327,24 @@ final class Ascolto {
         switch fonte {
         case .intero:
             let p = ApplicationMusicPlayer.shared
-            tempo = p.playbackTime
-            suona = p.state.playbackStatus == .playing
+            aggiorna(tempo: p.playbackTime, durata: nil, suona: p.state.playbackStatus == .playing)
         case .anteprima:
             guard let p = lettore30 else { return }
-            let t = p.currentTime().seconds
-            if t.isFinite { tempo = t }
-            if let d = p.currentItem?.duration.seconds, d.isFinite, d > 0 { durata = d }
-            suona = p.timeControlStatus != .paused
+            aggiorna(tempo: p.currentTime().seconds, durata: p.currentItem?.duration.seconds, suona: p.timeControlStatus != .paused)
         case .video, .nessuna:
             break
         }
     }
 
+    /// V110 · Si scrive solo quello che è cambiato: in pausa il lettore non fa ridisegnare niente (prima 4 volte al secondo).
+    private func aggiorna(tempo t: Double, durata d: Double?, suona s: Bool) {
+        if t.isFinite, t != tempo { tempo = t }
+        if let d, d.isFinite, d > 0, d != durata { durata = d }
+        if s != suona { suona = s }
+    }
+
     private func fermaRiproduzione() {
+        giro += 1
         orologio?.cancel()
         orologio = nil
         if usatoApple {
